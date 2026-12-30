@@ -35,18 +35,18 @@ final class InvoiceTests: XCTestCase {
     XCTAssertTrue(doc.string?.contains("壹佰元叁角壹分")==true)
  }
  func testFinalReimbursementTotals() throws {
-    let inputs: [(String, Decimal, [Decimal])] = [
-        ("办公费", 4046.85, [138,2030,49.63,39.89,50,48.74,143,414.25,65.71,49.63,458,469,91]),
-        ("业务推广费", 6789, [125.77,79,147,444.36,61.75,25.80,29.83,100,120,149.70,1446.96,404.60,1278.37,1612.26,359,404.60]),
-        ("业务招待费", 7176, [7176]),
-        ("差旅费", 29426, [3000,2995,5000,1560,5462,3690,3500,1480,127,2105,507]),
-        ("交通费用", 3074.74, [881.57,55.40,106.17,101.60,1930])
+    let inputs: [(String, Int, [Int])] = [
+        ("办公费", 404685, [13800,203000,4963,3989,5000,4874,14300,41425,6571,4963,45800,46900,9100]),
+        ("业务推广费", 678900, [12577,7900,14700,44436,6175,2580,2983,10000,12000,14970,144696,40460,127837,161226,35900,40460]),
+        ("业务招待费", 717600, [717600]),
+        ("差旅费", 2942600, [300000,299500,500000,156000,546200,369000,350000,148000,12700,210500,50700]),
+        ("交通费用", 307474, [88157,5540,10617,10160,193000])
     ]
     var rows = [Invoice]()
-    for (category, expected, values) in inputs {
-        XCTAssertEqual(values.reduce(Decimal.zero) { $0 + $1 }, expected)
-        for value in values {
-            rows.append(Invoice(id: UUID().uuidString, fileName: "test", amount: NSDecimalNumber(decimal: value).doubleValue, category: category))
+    for (category, expectedCents, values) in inputs {
+        XCTAssertEqual(values.reduce(0, +), expectedCents)
+        for cents in values {
+            rows.append(Invoice(id: UUID().uuidString, fileName: "test", amount: Double(cents) / 100, category: category))
         }
     }
     XCTAssertEqual(rows.count, 46)
@@ -59,8 +59,8 @@ final class InvoiceTests: XCTestCase {
     for item in inputs { XCTAssertTrue(text.contains(item.0)) }
  }
  func testClassificationRules() {
-    XCTAssertEqual(classifyInvoice("*餐饮服务*餐费\n名称：广州示例酒家有限公司"), "业务推广费")
-    XCTAssertEqual(classifyInvoice("*餐饮服务*餐费\n名称：深圳市示例餐厅有限公司"), "差旅费")
+    XCTAssertEqual(classifyInvoice("*餐饮服务*餐费\n名称：示例购买方\n名称：广州示例酒家有限公司"), "业务推广费")
+    XCTAssertEqual(classifyInvoice("*餐饮服务*餐费\n名称：示例购买方\n名称：深圳市示例餐厅有限公司"), "差旅费")
     XCTAssertEqual(classifyInvoice("*客运服务*网约车\n价税合计 20.00"), "交通费用")
     XCTAssertEqual(classifyInvoice("*纸制品*纸巾\n*食品*水果\n*纸制品*卫生纸"), "办公费")
     XCTAssertEqual(classifyInvoice("*食品*水果\n*食品*饮料\n*纸制品*纸巾"), "业务推广费")
