@@ -3,9 +3,9 @@ import PDFKit
 import CryptoKit
 struct EditView:View{
  @Environment(\.dismiss) var dismiss
- @State var row:Invoice
+ @LocalState var row:Invoice
  var accept:(Invoice)->Void
- @State var amount=""
+ @LocalState var amount=""
  var valid:Bool{amount.range(of:#"^-?\d{1,10}(\.\d{1,2})?$"#,options:.regularExpression) != nil}
  var body:some View{
  VStack(alignment:.leading,spacing:16){
@@ -36,9 +36,9 @@ func readRules(_ url:URL)throws->String{
  guard !parts.isEmpty else{throw CocoaError(.fileReadCorruptFile)};return parts
 }
 struct UpdateView:View{
- @State var status="从 GitHub 正式发布版本中查找 Apple 芯片安装包。"
- @State var busy=false
- @State var asset:Asset?
+ @LocalState var status="从 GitHub 正式发布版本中查找 Apple 芯片安装包。"
+ @LocalState var busy=false
+ @LocalState var asset:Asset?
  struct Asset:Decodable{var name:String;var browser_download_url:URL;var digest:String?}
  struct Release:Decodable{var assets:[Asset];var prerelease:Bool;var draft:Bool}
  var body:some View{

@@ -79,7 +79,14 @@ private func seller(_ text: String) -> String {
     let names = captures(#"(?<!项目)名称:\n?([^\n:]{2,90})"#, in: cleaned).map {
         $0.replacingOccurrences(of: #"(统一社会信用代码|纳税人识别号|销售方|购买方|销$|购$).*"#, with: "", options: .regularExpression)
     }
-    if names.count >= 2, names[1].count >= 3 { return names[1] }
+    if names.count >= 2, names[1].count >= 3 {
+        if names[1].range(of: #"^[A-Z0-9]{15,20}$"#, options: .regularExpression) == nil { return names[1] }
+        let lines = cleaned.components(separatedBy: .newlines)
+        if let pos = lines.firstIndex(of: names[1]), let sellerLine = lines.dropFirst(pos+1).first(where: {
+            $0.count > 2 && !$0.contains("识别号") && !$0.contains("信用代码") && !$0.hasPrefix("项目名称") && $0.range(of:"[一-龥]",options:.regularExpression) != nil
+        }) { return sellerLine }
+        return ""
+    }
     if let explicit = captures(#"(?:销售方|销方)(?:信息)?(?:名称)?:([^\n]{3,80})"#, in: cleaned).first { return explicit }
     if cleaned.contains("名称:销"), let value = captures(#"(?:^|\n)(?:名称:)?([^\n:]{3,55}(?:公司|酒店|宾馆|店|加油站))(?=\n|统一社会|$)"#, in: cleaned).first { return value }
     let sellers = captures(#"(?:^|\n)(?:名称:)?([^\n:]{3,55}(?:公司|酒店|宾馆|商行|餐厅|店|酒家|商场|事务所))(?=\n|统一社会|$)"#, in: cleaned)
@@ -117,7 +124,7 @@ func classifyInvoice(_ text: String) -> String {
     var office = 0, promo = 0
     for line in normalized.components(separatedBy: .newlines) where line.contains("*") {
         if line.range(of: #"\s-\d+\.\d+"#, options: .regularExpression) != nil { continue }
-        if line.range(of: "纸制品|纸品|纸巾|卫生纸|抽纸|办公|文具|清洁|日用|洗涤|电子设备|印刷|培训|图书|快递|邮政|通信|工作服", options: .regularExpression) != nil { office += 1 }
+        if line.range(of: "纸制品|纸品|纸巾|卫生纸|抽纸|办公|文具|清洁|日用|洗涤|电子设备|印刷|培训|图书|快递|邮政|通信|邮箱增值|工作服", options: .regularExpression) != nil { office += 1 }
         else if line.range(of: "食品|饮料|饮品|水果|蔬菜|乳制品|谷物|肉制品|糖果|熟肉|豆制品|广告|宣传", options: .regularExpression) != nil { promo += 1 }
     }
     if office != promo { return office > promo ? "办公费" : "业务推广费" }
@@ -151,6 +158,7 @@ func parseInvoiceText(_ raw: String, url: URL) -> Invoice {
     }
     record.amount = invoiceAmount(compact)
     record.category = classifyInvoice(text)
+    if record.category == "其他" { record.category = "待分类" }
     record.status = "待复核"
     record.summary = text.components(separatedBy: .newlines).first(where: { $0.contains("*") && !$0.contains("****") }).map { String($0.prefix(72)) } ?? ""
     if compact.contains("付款通知书") && !compact.contains("发票号码") {

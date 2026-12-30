@@ -38,11 +38,11 @@ private func launcher(_ s:AppSettings) throws -> String {
 
 // Adapted from BensonMail’s staged provider settings. Never prefill credentials into the form.
 struct AISettingsView: View {
-    @State private var draft = savedAI()
-    @State private var secret = ""
-    @State private var notice = ""
-    @State private var testing = false
-    @State private var clear = false
+    @LocalState private var draft = savedAI()
+    @LocalState private var secret = ""
+    @LocalState private var notice = ""
+    @LocalState private var testing = false
+    @LocalState private var clear = false
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {

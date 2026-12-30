@@ -13,21 +13,21 @@ struct Preview:NSViewRepresentable {
 }
 struct Desktop:View {
  @StateObject var s=Store()
- @State var page:WorkspacePage? = .reports
- @State var folders:Set<String>=["root"]
- @State var selection=Set<String>()
- @State var filter="全部"
- @State var search=""
- @State var editor:Invoice?
- @State var newFolder=false
- @State var name=""
- @State var confirm=""
- @State var review=false
- @State var reviewIDs=Set<String>()
- @State var preview=true
- @State var query=""
- @State var date=""
- @State var result=""
+ @LocalState var page:WorkspacePage? = .reports
+ @LocalState var folders:Set<String>=["root"]
+ @LocalState var selection=Set<String>()
+ @LocalState var filter="全部"
+ @LocalState var search=""
+ @LocalState var editor:Invoice?
+ @LocalState var newFolder=false
+ @LocalState var name=""
+ @LocalState var confirm=""
+ @LocalState var review=false
+ @LocalState var reviewIDs=Set<String>()
+ @LocalState var preview=true
+ @LocalState var query=""
+ @LocalState var date=""
+ @LocalState var result=""
  var branch:Set<String>{s.scope(folders)}
  var all:[Invoice]{let ids=branch;return s.book.rows.filter{folders.contains("root") || ids.contains($0.folderId)}}
  var shown:[Invoice]{all.filter{r in (filter=="全部" || r.category==filter || (filter=="待复核" && r.status != "已复核")) && (search.isEmpty || [r.vendor,r.date,r.invoiceNo,r.fileName,r.summary,r.amount.map{String($0)} ?? ""].joined().localizedCaseInsensitiveContains(search))}}
@@ -134,7 +134,7 @@ struct Desktop:View {
  }.background(.background).clipShape(RoundedRectangle(cornerRadius:10))
  }.padding(20)
  }
- var reviewRows:[Invoice]{selection.isEmpty ? all:target}
+ var reviewRows:[Invoice]{(selection.isEmpty ? all:target).filter{!$0.text.isEmpty}}
  var reviewPanel:some View{
  VStack(alignment:.leading,spacing:14){
  Text("即将使用 AI 复核以下的 \(reviewIDs.count) 张发票，确定吗？").font(.title2.bold())
@@ -187,7 +187,7 @@ struct Desktop:View {
  Text("当前文件夹 · 已核对 \(all.filter{s.book.checked.contains($0.id)}.count) / \(all.count) 笔").foregroundStyle(.secondary)
  HStack{TextField("金额，如 49.63",text:$query);TextField("日期，如 12-19（可选）",text:$date);Button("清空条件"){query="";date=""}}.textFieldStyle(.roundedBorder)
  Text("可用 macOS 听写输入金额。请按票号确认同金额的发票。").foregroundStyle(.secondary)
- let matches=all.filter{r in (query.isEmpty || (Double(query) != nil && r.amount.map{String(format:"%.2f",$0)}==Double(query).map{String(format:"%.2f",$0)})) && r.date.contains(date.isEmpty ? r.date:date)}
+ let matches=all.filter{r in (query.isEmpty || (Double(query) != nil && r.amount.map{String(format:"%.2f",$0)}==Double(query).map{String(format:"%.2f",$0)})) && (date.isEmpty || r.date.contains(date))}
  List(matches){r in
  HStack{VStack(alignment:.leading){Text("\(r.date)  ·  ¥ \(money([r]))  ·  \(r.vendor)").font(.headline);Text(r.invoiceNo.isEmpty ? r.fileName:r.invoiceNo).foregroundStyle(.secondary)}
  Spacer();Button(s.book.checked.contains(r.id) ? "已核对 · 撤销":"确认"){if !s.book.checked.insert(r.id).inserted{s.book.checked.remove(r.id)};s.save()}}
@@ -195,3 +195,4 @@ struct Desktop:View {
  }.padding(24)
  }
 }
+typealias LocalState<T> = SwiftUI.State<T>
