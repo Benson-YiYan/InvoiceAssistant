@@ -59,7 +59,9 @@ struct Desktop:View {
  }.disabled(s.busy)
  .onChange(of:folders){_,_ in selection=[];page = .reports;search="";filter="全部"}
  .onChange(of:search){selection=[]}.onChange(of:filter){selection=[]}
- .sheet(item:$editor){row in EditView(row:row){v in
+ .sheet(item:$editor){row in EditView(row:row){updatedRow in
+ var v=updatedRow
+ v.folderId=s.categoryFolder(v.category,current:v.folderId)
  if duplicate(v,s.book.rows){s.note="票号或文件重复，未保存";return}
  if let i=s.book.rows.firstIndex(where:{$0.id==v.id}){s.book.rows[i]=v;s.book.checked.remove(v.id)}else{s.book.rows.append(v)}
  s.save()
@@ -150,6 +152,7 @@ struct Desktop:View {
  do{var v=try await aiReview(row,rules:s.book.rules)
  guard let i=s.book.rows.firstIndex(where:{$0.id==row.id}),!duplicate(v,s.book.rows) else{continue}
  v.amount=row.amount ?? v.amount;v.invoiceNo=row.invoiceNo.isEmpty ? v.invoiceNo:row.invoiceNo
+ v.folderId=s.categoryFolder(v.category,current:v.folderId)
  v.status="AI 已整理，待复核";s.book.rows[i]=v;s.save();done+=1
  }catch{s.note="已整理 \(done) 笔。"+error.localizedDescription;return}
  }

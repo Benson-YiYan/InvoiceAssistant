@@ -67,6 +67,17 @@ func keychainWrite(_ secret: String) {
 import SwiftUI
 import CryptoKit
 let categories = ["办公费","业务推广费","业务招待费","差旅费","交通费用","待分类"]
+let standardCategoryFolders = [
+    ("standard-office", "办公费"),
+    ("standard-promotion", "业务推广费"),
+    ("standard-entertainment", "业务招待费"),
+    ("standard-travel", "差旅费"),
+    ("standard-transport", "交通费用")
+]
+let legacyArchiveFolderID = "legacy-archive"
+func standardFolderID(_ category: String) -> String? {
+    standardCategoryFolders.first { $0.1 == category }?.0
+}
 func money(_ rows:[Invoice])->String {
  let cents=rows.reduce(Int64(0)){$0+Int64((($1.amount ?? 0)*100).rounded())}
  return String(format:"%.2f",Double(cents)/100)
@@ -77,6 +88,7 @@ struct Ledger: Codable {
  var checked=Set<String>()
  var rules="广州市内餐饮按业务推广费初分，异地餐饮和住宿按差旅费初分。混合票按明细条目多数分类，用途不明时待分类。"
  var hashes=[String:String]()
+ var schemaVersion=2
 }
 func duplicate(_ r:Invoice,_ rows:[Invoice])->Bool {
  rows.contains { $0.id != r.id && ((!r.invoiceNo.isEmpty && $0.invoiceNo == r.invoiceNo) || (!r.filePath.isEmpty && $0.filePath == r.filePath)) }
@@ -101,7 +113,35 @@ func duplicate(_ r:Invoice,_ rows:[Invoice])->Bool {
  }
  note="已读取旧版记录 \(book.rows.count) 笔，旧数据保持不变。"
  }
+ normalizeFolders()
  }catch{blocked=true;note="读取失败，已暂停保存。"+error.localizedDescription}
+ }
+ func normalizeFolders(){
+ let standardIDs=Set(standardCategoryFolders.map(\.0))
+ let atRoot=book.folders.filter{$0.parentId=="root" && !standardIDs.contains($0.id) && $0.id != legacyArchiveFolderID}
+ if !atRoot.isEmpty {
+ if !book.folders.contains(where:{$0.id==legacyArchiveFolderID}) {
+ book.folders.append(Folder(id:legacyArchiveFolderID,name:"旧版分类（保留）",parentId:"root"))
+ }
+ for i in book.folders.indices where atRoot.contains(where:{$0.id==book.folders[i].id}) {
+ book.folders[i].parentId=legacyArchiveFolderID
+ }
+ }
+ let existing=Set(book.folders.map(\.id))
+ let missing=standardCategoryFolders.filter{!existing.contains($0.0)}.map{Folder(id:$0.0,name:$0.1,parentId:"root",category:$0.1)}
+ book.folders=missing+book.folders
+ }
+ func ensureStandardFolder(_ id:String){
+ guard !book.folders.contains(where:{$0.id==id}),let name=standardCategoryFolders.first(where:{$0.0==id})?.1 else{return}
+ book.folders.append(Folder(id:id,name:name,parentId:"root",category:name))
+ }
+ func categoryFolder(_ category:String,current:String)->String {
+ guard let destination=standardFolderID(category) else{return current}
+ if current=="root" || standardFolderID(book.folders.first(where:{$0.id==current})?.category ?? "") != nil {
+ ensureStandardFolder(destination)
+ return destination
+ }
+ return current
  }
  func save(){
  guard !blocked else{return}
@@ -119,11 +159,12 @@ func duplicate(_ r:Invoice,_ rows:[Invoice])->Bool {
  for (index,u) in urls.enumerated(){
  note="正在识别 \(index+1) / \(urls.count) · "+u.lastPathComponent
  do{
- let (r,h)=try await Task.detached(priority:.userInitiated){ () throws -> (Invoice,String) in
+ var (r,h)=try await Task.detached(priority:.userInitiated){ () throws -> (Invoice,String) in
  let hash=Data(SHA256.hash(data:try Data(contentsOf:u,options:.mappedIfSafe))).base64EncodedString()
  var row=try extractInvoice(u);row.folderId=folder
  return(row,hash)
  }.value
+ r.folderId=categoryFolder(r.category,current:folder)
  if book.hashes.values.contains(h) || duplicate(r,book.rows){skipped+=1;continue}
  book.rows.append(r);book.hashes[r.id]=h;save()
  }catch{errors.append(u.lastPathComponent+" "+error.localizedDescription)}

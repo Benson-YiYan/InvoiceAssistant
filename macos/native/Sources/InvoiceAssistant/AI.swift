@@ -159,12 +159,15 @@ private func runInvoiceCLI(_ s:AppSettings,prompt:String) async throws -> String
     env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
     p.environment = env
     let input = dir.appendingPathComponent("input"), output = dir.appendingPathComponent("output")
+    let errorFile = dir.appendingPathComponent("stderr")
     try Data(prompt.utf8).write(to:input)
     try Data().write(to:output)
+    try Data().write(to:errorFile)
     let source = try FileHandle(forReadingFrom:input), sink = try FileHandle(forWritingTo:output)
-    defer { try? source.close(); try? sink.close() }
+    let errors = try FileHandle(forWritingTo:errorFile)
+    defer { try? source.close(); try? sink.close(); try? errors.close() }
     p.standardInput = source
-    p.standardError = FileHandle.nullDevice
+    p.standardError = s.provider == "codex" ? FileHandle.nullDevice : errors
     if s.provider == "codex" {
         p.arguments = ["exec","--ephemeral","--skip-git-repo-check","--sandbox","read-only","--color","never","--output-last-message",output.path,"-"]
         p.standardOutput = FileHandle.nullDevice
@@ -173,9 +176,10 @@ private func runInvoiceCLI(_ s:AppSettings,prompt:String) async throws -> String
         let disabled = "persistent-bash persistent-pwsh tool-fs tool-working-directory tool-bash tool-pwsh tool-fs-search tool-jobs tool-skill tool-subagent tool-subagent-fork tool-subagent-control tool-subagent-list-agents tool-workflow tool-todo tool-goal tool-web tool-plugin-manager mcp-resources plan-mode".components(separatedBy:" ")
         var patch:[[String:Any]] = disabled.map { ["id":$0,"disabled":true] }
         for name in ["credentials","authorization","deepseek-account"] { patch.append(["id":name,"disabled":false]) }
+        patch.append(["id":"system-prompt","config":["includeHarnessIdentity":false,"includeRuntimeContext":false,"personaPrefix":""]])
         let url = dir.appendingPathComponent("patch.json")
         try JSONSerialization.data(withJSONObject:patch).write(to:url)
-        p.arguments = ["--profile","headless","--patch",url.path,"--json"]
+        p.arguments = ["--profile","headless","--patch",url.path,"--json","-"]
         p.standardOutput = sink
     }
     try p.run()
@@ -185,7 +189,14 @@ private func runInvoiceCLI(_ s:AppSettings,prompt:String) async throws -> String
         guard Date() < deadline else { throw aiError("AI 复核超时，请检查网络和登录状态。") }
         try await Task.sleep(nanoseconds:150_000_000)
     }
-    guard p.terminationStatus == 0 else { throw aiError("AI 启动器退出（\(p.terminationStatus)），请检查应用登录状态与模型设置。") }
+    guard p.terminationStatus == 0 else {
+        if s.provider == "harness",
+           let diagnostic = try? String(contentsOf:errorFile,encoding:.utf8),
+           diagnostic.contains("MISSING_CREDENTIAL") {
+            throw aiError("DeepSeek Harness 尚未配置模型凭据。请先打开 DeepSeek Harness 配置并保存 API 密钥，再重试。")
+        }
+        throw aiError("AI 启动器退出（\(p.terminationStatus)），请检查应用登录状态与模型设置。")
+    }
     let text = try String(contentsOf:output,encoding:.utf8)
     if s.provider == "codex" { return text }
     for line in text.split(separator:"\n").reversed() {
