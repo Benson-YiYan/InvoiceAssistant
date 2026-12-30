@@ -1,0 +1,67 @@
+import SwiftUI
+import AppKit
+
+enum WorkspacePage: String, CaseIterable, Identifiable {
+    case reports = "发票工作台", mailAgent = "逐笔核对", mailbox = "报销规则", ai = "AI 设置", general = "检查更新"
+    var title: String { rawValue }
+    var id: String { rawValue }
+    var icon: String { switch self { case .reports: "tray"; case .mailAgent: "checklist"; case .mailbox: "list.bullet.clipboard"; case .ai: "sparkles"; case .general: "gearshape" } }
+}
+
+struct WorkspaceNavigationRow: View {
+    let page: WorkspacePage
+    let selected: Bool
+    var body: some View {
+        Label {
+            Text(page.title).fontWeight(selected ? .semibold : .regular)
+        } icon: {
+            Image(systemName: page.icon)
+                .foregroundStyle(selected ? Color.blue : Color.secondary)
+                .frame(width: 20)
+        }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(selected ? Color.blue.opacity(0.18) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 6))
+            .id(page.id)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(page.title)
+            .accessibilityIdentifier("workspace-nav-" + page.id)
+    }
+}
+
+struct WorkspaceNavigationList: View {
+    @Binding var selection: WorkspacePage?
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 3) {
+                ForEach(WorkspacePage.allCases) { page in
+                    Button { selection = page } label: {
+                        WorkspaceNavigationRow(page: page, selected: selection == page)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selection == page ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+        }
+    }
+}
+
+struct WorkspaceCard<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title).font(.headline).accessibilityIdentifier("workspace-card-" + title)
+            content
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08)))
+    }
+}
+
