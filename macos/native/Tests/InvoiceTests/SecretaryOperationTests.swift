@@ -56,6 +56,10 @@ final class SecretaryOperationTests: XCTestCase {
         XCTAssertTrue(store.book.rows.isEmpty)
         XCTAssertEqual(try Data(contentsOf: file), Data("测试原件".utf8))
         let reloaded = Store(directory: folder, startMonitoring: false)
+        try Data("损坏的备份".utf8).write(to: reloaded.secretaryRecoveryFolder.appendingPathComponent(UUID().uuidString + ".json"))
+        var skipped = 0
+        XCTAssertEqual(try reloaded.secretaryDeletedBatches { skipped = $0 }.count, 1)
+        XCTAssertEqual(skipped, 1)
         let batch = try XCTUnwrap(reloaded.secretaryDeletedBatches().first)
         try reloaded.restoreSecretaryDeletion(batch.id)
         XCTAssertEqual(reloaded.book.rows, [row])

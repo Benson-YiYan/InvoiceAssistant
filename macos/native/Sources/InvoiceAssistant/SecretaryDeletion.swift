@@ -10,21 +10,28 @@ struct SecretaryDeletedBatch: Codable, Identifiable {
 
 extension Store {
     var secretaryRecoveryFolder: URL { url.deletingLastPathComponent().appendingPathComponent("deleted-invoice-records", isDirectory: true) }
-    func secretaryDeletedBatches() throws -> [SecretaryDeletedBatch] {
+    func secretaryDeletedBatches(onUnreadable: ((Int) -> Void)? = nil) throws -> [SecretaryDeletedBatch] {
         let directory = secretaryRecoveryFolder
         guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
         guard directory.path == directory.resolvingSymlinksInPath().path else { throw SecretaryOperations.invalid }
-        return try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+        var skipped = 0
+        let batches: [SecretaryDeletedBatch] = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
             .filter { $0.pathExtension == "json" }.compactMap { file in
-                let info = try file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
-                guard info.isRegularFile == true, info.isSymbolicLink != true, (info.fileSize ?? Int.max) <= 30_000_000 else { return nil }
-                let batch = try JSONDecoder().decode(SecretaryDeletedBatch.self, from: Data(contentsOf: file))
+                var valid = false
+                defer { if !valid { skipped += 1 } }
+                guard let info = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
+                      info.isRegularFile == true, info.isSymbolicLink != true, (info.fileSize ?? Int.max) <= 30_000_000,
+                      let bytes = try? Data(contentsOf: file),
+                      let batch = try? JSONDecoder().decode(SecretaryDeletedBatch.self, from: bytes) else { return nil }
                 let ids = Set(batch.rows.map(\.id))
                 guard UUID(uuidString: batch.id)?.uuidString == batch.id, file.lastPathComponent == batch.id + ".json",
                       !batch.rows.isEmpty, batch.rows.count <= 200, ids.count == batch.rows.count,
                       batch.checked.isSubset(of: ids), Set(batch.hashes.keys).isSubset(of: ids) else { return nil }
+                valid = true
                 return batch
             }.sorted { $0.date > $1.date }
+        onUnreadable?(skipped)
+        return batches
     }
     func archiveSecretaryDeletion(_ rows: [Invoice]) throws {
         guard !blocked, !busy, !scanRunning, !rows.isEmpty else { throw SecretaryOperations.invalid }
@@ -100,8 +107,10 @@ struct SecretaryDeletionRecoveryView: View {
     }
     private func load() {
         do {
-            batches = try store.secretaryDeletedBatches().filter { batch in !batch.rows.allSatisfy { store.book.rows.contains($0) } }
             error = ""
+            batches = try store.secretaryDeletedBatches { skipped in
+                if skipped > 0 { error = "\(skipped) 个恢复备份无法读取，已跳过；其他批次仍可恢复。" }
+            }.filter { batch in !batch.rows.allSatisfy { store.book.rows.contains($0) } }
         }
         catch { self.error = error.localizedDescription }
     }
