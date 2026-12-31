@@ -25,7 +25,7 @@ struct WorkbenchFolderSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label(draft.editingID == nil ? "新建文件夹" : "编辑文件夹", systemImage: "folder")
+            Label(invoiceText(draft.editingID == nil ? "新建文件夹" : "编辑文件夹"), systemImage: "folder")
                 .font(.title2.bold())
             TextField("批次或文件夹名称", text: $draft.name).textFieldStyle(.roundedBorder)
             Picker("所在位置", selection: $draft.parent) {
@@ -41,7 +41,7 @@ struct WorkbenchFolderSheet: View {
             HStack {
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(draft.editingID == nil ? "创建" : "保存") {
+                Button(invoiceText(draft.editingID == nil ? "创建" : "保存")) {
                     draft.name = trimmed
                     accept(draft)
                     dismiss()
@@ -53,8 +53,8 @@ struct WorkbenchFolderSheet: View {
 
 extension Desktop {
     var folderScopeTitle: String {
-        if folders.count > 1 { return "已选 \(folders.count) 个文件夹" }
-        return s.book.folders.first { $0.id == active }?.name ?? "全部发票"
+        if folders.count > 1 { return String(format: invoiceText("已选 %lld 个文件夹"), Int64(folders.count)) }
+        return s.book.folders.first { $0.id == active }?.displayName ?? invoiceText("全部发票")
     }
 
     var folderSidebar: some View {
@@ -109,7 +109,7 @@ extension Desktop {
         let branch = s.book.workbenchBranch([folder.id])
         let count = s.book.rows.lazy.filter { branch.contains($0.folderId) }.count
         return HStack(spacing: 6) {
-            Label(folder.name, systemImage: "folder").lineLimit(1)
+            Label(folder.displayName, systemImage: "folder").lineLimit(1)
             Spacer(minLength: 0)
             Text("\(count)").monospacedDigit().foregroundStyle(.secondary).font(.callout)
         }
@@ -127,7 +127,7 @@ extension Desktop {
                 }
             }
             Divider()
-            Button(ids.count == 1 ? "删除文件夹…" : "删除 \(ids.count) 个文件夹…", role: .destructive) {
+            Button(ids.count == 1 ? invoiceText("删除文件夹…") : String(format: invoiceText("删除 %lld 个文件夹…"), Int64(ids.count)), role: .destructive) {
                 pendingRemoval = WorkbenchRemoval(folders: ids, ledger: s.book)
             }
         }
@@ -136,34 +136,38 @@ extension Desktop {
     func openFolderScope(_ ids: Set<String>, page destination: WorkspacePage) {
         folders = ids
         resetWorkbenchSelection()
-        search = ""
-        filter = "全部"
+        resetWorkbenchFilters()
         if destination == .assistant { askSecretary() } else { page = destination }
     }
 
     func saveFolder(_ draft: WorkbenchFolderDraft) {
         let id = draft.editingID ?? UUID().uuidString
-        if let index = s.book.folders.firstIndex(where: { $0.id == id }) {
-            guard !s.book.workbenchBranch([id]).contains(draft.parent) else { return }
-            s.book.folders[index].name = draft.name
-            s.book.folders[index].parentId = draft.parent
+        var next = s.book
+        if let index = next.folders.firstIndex(where: { $0.id == id }) {
+            guard !next.workbenchBranch([id]).contains(draft.parent) else { return }
+            next.folders[index].name = draft.name
+            next.folders[index].parentId = draft.parent
         } else {
-            s.book.folders.append(Folder(id: id, name: draft.name, parentId: draft.parent))
+            next.folders.append(Folder(id: id, name: draft.name, parentId: draft.parent))
         }
+        do { try s.commitLedger(next) }
+        catch { s.note = error.localizedDescription; return }
         expandedFolders.formUnion(s.book.workbenchPath(draft.parent).map(\.id))
         folders = [id]
-        s.save()
     }
 
     func confirmRemoval(_ request: WorkbenchRemoval) {
-        guard s.book.removeFromWorkbench(request) else {
+        var next = s.book
+        guard next.removeFromWorkbench(request) else {
             s.note = "文件夹内容已更改，请重新选择后再删除。"
             return
         }
+        do { try s.commitLedger(next) }
+        catch { s.note = error.localizedDescription; return }
+        InvoiceLog.record("invoice.deleted", detail: "count=\(request.rowIDs.count)")
         selection.subtract(request.rowIDs)
         expandedFolders.subtract(request.folderIDs)
         if !request.folderIDs.isDisjoint(with: folders) { folders = ["root"] }
         if selection.isEmpty { batchAnchor = nil }
-        s.save()
     }
 }

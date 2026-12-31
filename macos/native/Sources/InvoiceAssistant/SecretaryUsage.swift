@@ -154,7 +154,7 @@ struct SecretaryUsageSettings: View {
                 Text("单价仅对当前 API 地址和模型生效。两项均留空再保存可关闭估算，历史记录不重算。")
                     .font(.callout).foregroundStyle(.secondary)
                 if identity == nil { Text("请先填写基础地址和模型名称。").font(.callout).foregroundStyle(.secondary) }
-                if !notice.isEmpty { Text(notice).font(.callout) }
+                if !notice.isEmpty { Text(invoiceText(notice)).font(.callout) }
             }
             HStack {
                 Button("查看用量记录") { showUsage = true }.accessibilityIdentifier("ai-usage-records")
@@ -169,7 +169,7 @@ struct SecretaryUsageSettings: View {
             output = rates.map { NSDecimalNumber(decimal: $0.output).stringValue } ?? ""
             notice = ""
         }
-        .sheet(isPresented: $showUsage) { SecretaryUsageHistory(active: identity) }
+        .sheet(isPresented: $showUsage) { SecretaryUsageHistory(active: identity, settings: settings) }
     }
 
     private func save() {
@@ -195,6 +195,7 @@ struct SecretaryUsageSettings: View {
 private struct SecretaryUsageHistory: View {
     @Environment(\.dismiss) private var dismiss
     let active: String?
+    let settings: AppSettings
     @LocalState private var summaries = [SecretaryUsage.Summary]()
     @LocalState private var error = ""
     @LocalState private var clearing = false
@@ -209,21 +210,22 @@ private struct SecretaryUsageHistory: View {
             }
             Text("按服务地址和模型分别统计。优先采用接口明确返回币种的费用，其余按当时的单价估算。不同币种分别列出，未知费用不表示免费。")
                 .font(.callout).foregroundStyle(.secondary)
-            if !error.isEmpty { Text(error).foregroundStyle(.red) }
-            if summaries.isEmpty {
-                ContentUnavailableView("暂无用量记录", systemImage: "chart.bar")
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
+            if !error.isEmpty { Text(invoiceText(error)).foregroundStyle(.red) }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    InvoiceBalanceView(settings: settings)
+                    if summaries.isEmpty {
+                        ContentUnavailableView("暂无用量记录", systemImage: "chart.bar")
+                    } else {
                         ForEach(summaries) { item in
-                            WorkspaceCard(item.model + (active == item.id ? " · 当前模型" : " · \(item.id.prefix(6))")) {
+                            WorkspaceCard(item.model + (active == item.id ? " · " + invoiceText("当前模型") : " · \(item.id.prefix(6))")) {
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Text("调用 \(item.calls) 次　输入 \(item.input) Token　输出 \(item.output) Token")
-                                    Text("用量不完整 \(item.unknownTokens) 次　费用未知 \(item.calls - item.actualCalls - item.estimatedCalls) 次")
+                                    Text(invoiceText("调用次数") + " \(item.calls)　" + invoiceText("输入") + " \(item.input) Token　" + invoiceText("输出") + " \(item.output) Token")
+                                    Text(invoiceText("用量不完整") + " \(item.unknownTokens)　" + invoiceText("费用未知") + " \(item.calls - item.actualCalls - item.estimatedCalls)")
                                         .foregroundStyle(.secondary)
-                                    Text("服务商返回（\(item.actualCalls) 次）　" + costs(item.actual))
-                                    Text("本机估算（\(item.estimatedCalls) 次）　" + costs(item.estimated))
-                                    Text("最近调用　" + item.lastUsed.formatted(date: .abbreviated, time: .shortened))
+                                    Text(invoiceText("服务商返回") + " (\(item.actualCalls))　" + costs(item.actual))
+                                    Text(invoiceText("本机估算") + " (\(item.estimatedCalls))　" + costs(item.estimated))
+                                    Text(invoiceText("最近调用") + "　" + item.lastUsed.formatted(date: .abbreviated, time: .shortened))
                                         .font(.callout).foregroundStyle(.secondary)
                                 }.monospacedDigit().textSelection(.enabled)
                             }

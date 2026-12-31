@@ -13,6 +13,10 @@ struct PersonalizationView: View {
     @AppStorage("ia.style") private var style = "简明"
     @AppStorage("ia.historyTurns") private var history = 12
     @AppStorage("ia.autoWeb") private var web = false
+    @AppStorage("ia.interfaceLanguage") private var uiLanguage = "zh-Hans"
+    @AppStorage("ia.autoWorkspace") private var autoWorkspace = false
+    @AppStorage("ia.compressHistory") private var compress = true
+    @LocalState private var diagnostics = false
     @AppStorage("ia.includeOCR") private var ocr = true
     @AppStorage("ia.includeRules") private var rules = true
     @AppStorage("ia.includeMemory") private var memory = true
@@ -34,7 +38,7 @@ struct PersonalizationView: View {
                 Button("使用指南", systemImage: "questionmark.circle") { help = true }
             }
             Picker("设置项目", selection: $tab) {
-                ForEach(["外观与操作","小秘书","工具与审批"], id: \.self) { Text($0) }
+                ForEach(["外观与操作","小秘书","工具与审批"], id: \.self) { Text(invoiceText($0, uiLanguage)).tag($0) }
             }.pickerStyle(.segmented).labelsHidden()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -48,14 +52,21 @@ struct PersonalizationView: View {
             .sheet(isPresented: $notes) { SecretaryNotesView() }
             .sheet(isPresented: $workspace) { SecretaryWorkspaceView(rows: []) }
             .sheet(isPresented: $help) { SecretaryHelpView() }
+            .sheet(isPresented: $diagnostics) { InvoiceDiagnosticsView() }
     }
     @ViewBuilder private var display: some View {
         WorkspaceCard("外观") {
+            Picker("界面语言", selection: $uiLanguage) {
+                Text(verbatim: "简体中文").tag("zh-Hans")
+                Text(verbatim: "English").tag("en")
+                Text(verbatim: "Español").tag("es")
+                Text(verbatim: "Chinglish").tag("en-GB")
+            }.pickerStyle(.segmented)
             Picker("显示模式", selection: $appearance) {
-                ForEach(["跟随系统","浅色","深色"], id: \.self) { Text($0) }
+                ForEach(["跟随系统","浅色","深色"], id: \.self) { Text(invoiceText($0)).tag($0) }
             }.pickerStyle(.segmented)
             Picker("强调色", selection: $tint) {
-                ForEach(["蓝色","青色","紫色","粉色","绿色","橙色"], id: \.self) { Text($0) }
+                ForEach(["蓝色","青色","紫色","粉色","绿色","橙色"], id: \.self) { Text(invoiceText($0)).tag($0) }
             }.pickerStyle(.segmented)
             HStack {
                 Text("正文字号")
@@ -65,14 +76,19 @@ struct PersonalizationView: View {
             Text("发票金额   ¥ 1,234.56").font(.system(size: bodySize)).monospacedDigit().foregroundStyle(Color.accentColor)
         }
         WorkspaceCard("启动和快捷键") {
+            InvoiceStartupControls()
             Picker("启动时打开", selection: $startPage) {
-                ForEach([WorkspacePage.assistant,.reports,.mailAgent]) { Text($0.rawValue).tag($0.rawValue) }
+                ForEach(WorkspacePage.allCases) { Text(invoiceText($0.rawValue)).tag($0.rawValue) }
             }
             Toggle("显示对话列表", isOn: $showChats)
             Toggle("按 Enter 发送，按 Shift + Enter 换行", isOn: $enter)
             Text("始终可用 ⌘ + Enter 发送。中文输入法选词时不会发送。").font(.callout).foregroundStyle(.secondary)
         }
         SecretaryNotificationSettings()
+        WorkspaceCard("运行记录与诊断") {
+            Button("查看运行记录与诊断", systemImage: "waveform.path.ecg") { diagnostics = true }
+            Text("只记录处理阶段和计数。小秘书仅在你明确要求排查日志时读取摘要。").font(.callout).foregroundStyle(.secondary)
+        }
         SecretaryUninstallSettings()
     }
     @ViewBuilder private var assistant: some View {
@@ -83,13 +99,14 @@ struct PersonalizationView: View {
                 ForEach(["简体中文","繁體中文","English","Español","跟随提问语言"], id: \.self) { Text($0) }
             }
             Picker("回复风格", selection: $style) {
-                ForEach(["简明","详细","正式","轻松","优先列清单"], id: \.self) { Text($0) }
+                ForEach(["简明","详细","正式","轻松","优先列清单"], id: \.self) { Text(invoiceText($0)).tag($0) }
             }.pickerStyle(.segmented)
             HStack {
                 Button("记忆与指令", systemImage: "book") { notes = true }
                 Toggle("引用长期记忆", isOn: $memory)
             }
             Stepper("带入最近 \(history) 条对话消息", value: $history, in: 0...40, step: 2)
+            Toggle("在本机压缩更早的对话，保留上下文", isOn: $compress).disabled(history == 0)
             Text("设为 0 时只发送本轮消息。新的范围只限制票据列表，历史消息中可能仍有先前提到的票据。").font(.callout).foregroundStyle(.secondary)
         }
         WorkspaceCard("AI 复核提示词") {
@@ -106,13 +123,15 @@ struct PersonalizationView: View {
             Toggle("聊天时附带所选发票的识别文字", isOn: $ocr)
             Toggle("附带报销规则", isOn: $rules)
             Toggle("允许按问题自动联网搜索、读取网页", isOn: $web)
+            Toggle("自动从工作区查找相关资料", isOn: $autoWorkspace)
+            Text("启用后，系统会根据问题挑选工作区文件，并将相关文字发送给所选 AI。本次指定「禁止引用工作区」时不会查找。").font(.callout).foregroundStyle(.secondary)
             Text("工作台的「AI 复核」需要读取票面，开始前可逐张勾选。聊天里「+」的本次指定优先。联网只使用当前输入中的查询或网址。附件和选中的工作区文件会提取文字发给 AI，不会自动加入发票库。").font(.callout).foregroundStyle(.secondary)
         }
         WorkspaceCard("需要你确认的操作") {
             Toggle("生成工作区文件", isOn: $approveFile)
             Toggle("添加长期记忆", isOn: $approveMemory)
             Toggle("应用发票分类建议", isOn: $approveClassification)
-            Text("关闭对应选项后，小秘书可直接完成该操作。删除记录仍需手动确认。").font(.callout).foregroundStyle(.secondary)
+            Text("关闭对应选项后，小秘书可直接完成该操作。修改已有文件、调整设置和归档规则仍需逐次确认。").font(.callout).foregroundStyle(.secondary)
         }
         WorkspaceCard("生成文件") {
             Picker("默认格式", selection: $fileType) {
@@ -130,11 +149,11 @@ func invoiceTint(_ name: String) -> Color {
 
 struct SecretaryNotesView: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("ia.memory") private var memory = ""
-    @AppStorage("ia.instructions") private var instructions = ""
     @LocalState private var memo = ""
     @LocalState private var prompt = ""
-    @LocalState private var original = ""
+    @LocalState private var original: SecretaryNotes.Notes?
+    @LocalState private var warning = ""
+    @LocalState private var restoring = false
     @LocalState private var section = 0
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -146,16 +165,36 @@ struct SecretaryNotesView: View {
             Text(section == 0 ? "可以记录常用称呼、报销偏好和常用项目。请勿填写密码、密钥等敏感信息。" : "例如，先列各费用类别的张数和金额，再单独列需要确认的票据。")
                 .foregroundStyle(.secondary).font(.callout)
             TextEditor(text: section == 0 ? $memo : $prompt).font(.body).border(.secondary.opacity(0.3))
+            if !warning.isEmpty { Text(warning).font(.callout).foregroundStyle(.orange) }
             HStack {
                 Button("重新载入") { load() }
-                if original != memory { Text("记忆有更新，请重新载入。").foregroundStyle(.orange) }
-                else { Text("\((section == 0 ? memo : prompt).count) / 8000").foregroundStyle(.secondary) }
+                Text(verbatim: "\(section == 0 ? "memory.md" : "agent.md") · \((section == 0 ? memo : prompt).count) / 32000").foregroundStyle(.secondary)
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") { memory = memo; instructions = prompt; dismiss() }
-                    .disabled(original != memory || memo.count > 8000 || prompt.count > 8000).keyboardShortcut(.defaultAction)
+                Button("保存") { if original == nil { restoring = true } else { save() } }
+                    .disabled(memo.count > SecretaryNotes.limit || prompt.count > SecretaryNotes.limit).keyboardShortcut(.defaultAction)
             }
         }.padding(22).frame(width: 660, height: 460).onAppear { load() }
+        .alert("新建记忆和指令文件？", isPresented: $restoring) {
+            Button("新建并使用") { save() }
+            Button("取消", role: .cancel) {}
+        } message: { Text("旧文件无法读取。新建后会使用当前编辑内容，原来的文件不会被覆盖。") }
     }
-    private func load() { memo = memory; original = memory; prompt = instructions }
+    private func load() {
+        do {
+            let pair = try SecretaryNotes.read()
+            original = pair; memo = pair.memory; prompt = pair.instructions
+            warning = pair.trusted ? "" : "文件在外部被修改，当前已停用。请检查记忆和指令后再保存。"
+        } catch {
+            original = nil
+            warning = "无法读取记忆和指令。请检查工作区，或确认后另存为新文件。"
+        }
+    }
+    private func save() {
+        do {
+            try SecretaryNotes.save(.init(memory: memo, instructions: prompt), replacing: original)
+            InvoiceLog.record("memory.saved")
+            dismiss()
+        } catch { warning = error.localizedDescription }
+    }
 }

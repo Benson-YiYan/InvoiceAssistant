@@ -1,6 +1,5 @@
 import SwiftUI
 import PDFKit
-import CryptoKit
 struct EditView:View{
  @Environment(\.dismiss) var dismiss
  @LocalState var row:Invoice
@@ -9,14 +8,14 @@ struct EditView:View{
  var valid:Bool{amount.range(of:#"^-?\d{1,10}(\.\d{1,2})?$"#,options:.regularExpression) != nil}
  var body:some View{
  VStack(alignment:.leading,spacing:16){
- Text(row.filePath.isEmpty ? "手工登记":"复核发票").font(.title.bold())
+ Text(invoiceText(row.filePath.isEmpty ? "手工登记":"复核发票")).font(.title.bold())
  if !row.error.isEmpty{Text(row.error).foregroundStyle(.orange)}
  Form{
  TextField("销售方",text:$row.vendor)
  TextField("开票日期",text:$row.date,prompt:Text("YYYY-MM-DD"))
  TextField("金额（元）",text:$amount)
  TextField("发票号码",text:$row.invoiceNo)
- Picker("费用类别",selection:$row.category){ForEach(categories+(categories.contains(row.category) ? []:[row.category]),id:\.self){Text($0)}}
+ Picker("费用类别",selection:$row.category){ForEach(categories+(categories.contains(row.category) ? []:[row.category]),id:\.self){Text(invoiceText($0)).tag($0)}}
  TextField("摘要",text:$row.summary,axis:.vertical)
  }.textFieldStyle(.roundedBorder)
  if !row.text.isEmpty{DisclosureGroup("查看识别文字"){ScrollView{Text(row.text).textSelection(.enabled)}.frame(height:150)}}
@@ -35,47 +34,81 @@ func readRules(_ url:URL)throws->String{
  let parts=text.matches(of: #/<a:t[^>]*>([^<]*)<\/a:t>/#).map{String($0.1)}.joined(separator:" ")
  guard !parts.isEmpty else{throw CocoaError(.fileReadCorruptFile)};return parts
 }
-struct UpdateView:View{
- private let currentVersion = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "开发版"
- @LocalState var status="从 GitHub 正式发布版本中查找 Apple 芯片安装包。"
- @LocalState var busy=false
- @LocalState var asset:Asset?
- struct Asset:Decodable{var name:String;var browser_download_url:URL;var digest:String?}
- struct Release:Decodable{var assets:[Asset];var prerelease:Bool;var draft:Bool}
- var body:some View{
- VStack(alignment:.leading,spacing:20){
- Text("检查更新").font(.largeTitle.bold())
- WorkspaceCard("发票小秘书 · Mac \(currentVersion)"){
- Text(status).textSelection(.enabled)
- HStack{
- Button("检查更新"){Task{await check()}}.buttonStyle(.borderedProminent)
- if let a=asset{Button("下载安装包并打开"){Task{await download(a)}}}
- if busy{ProgressView().controlSize(.small)}
- }.disabled(busy)
- }
- Spacer()
- }.padding(24)
- }
- func check()async{
- busy=true;defer{busy=false};asset=nil
- do{let (data,res)=try await URLSession.shared.data(from:URL(string:"https://api.github.com/repos/Benson-YiYan/InvoiceAssistant/releases?per_page=100")!)
- guard (res as? HTTPURLResponse)?.statusCode==200 else{throw URLError(.badServerResponse)}
- let releases=try JSONDecoder().decode([Release].self,from:data)
- for a in releases.filter({!$0.draft && !$0.prerelease}).flatMap({$0.assets}){
- guard a.name.range(of:#"^InvoiceAssistant-[0-9]+\.[0-9]+\.[0-9]+-arm64\.pkg$"#,options:.regularExpression) != nil,a.browser_download_url.absoluteString.hasPrefix("https://github.com/Benson-YiYan/InvoiceAssistant/releases/download/") else{continue}
- if String(a.name.split(separator:"-")[1]).compare(currentVersion,options:.numeric) == .orderedDescending{asset=a;status="发现新版本 "+a.name;return}
- }
- status="未发现更新的 Mac 安装包。"
- }catch{status=error.localizedDescription}
- }
- func download(_ a:Asset)async{
- busy=true;defer{busy=false}
- do{let (url,_)=try await URLSession.shared.download(from:a.browser_download_url)
- let sum=SHA256.hash(data:try Data(contentsOf:url)).map{String(format:"%02x",$0)}.joined()
- guard a.digest=="sha256:"+sum else{status="未通过 SHA-256 校验，已停止安装。";return}
- let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
- try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
- let dest=dir.appendingPathComponent(a.name);try FileManager.default.moveItem(at:url,to:dest);NSWorkspace.shared.open(dest)
- }catch{status=error.localizedDescription}
- }
+@MainActor struct UpdateView: View {
+    @ObservedObject private var updater = InvoiceUpdater.shared
+    @LocalState private var pending: InvoiceRelease?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("检查更新").font(.largeTitle.bold())
+                WorkspaceCard(invoiceText("发票小秘书") + " · Mac \(updater.currentVersion)") {
+                    HStack {
+                        Text(invoiceText(updater.status)).textSelection(.enabled)
+                            .foregroundStyle(updater.failed ? Color.orange : Color.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        if updater.checking || updater.verifying || updater.installing {
+                            ProgressView().controlSize(.small)
+                        }
+                        Button("检查更新") { updater.check(manual: true) }
+                            .disabled(updater.busy).buttonStyle(.borderedProminent)
+                    }
+                    if let date = updater.lastCheck {
+                        Text(invoiceText("上次检查") + " · " + date.formatted()).font(.callout).foregroundStyle(.secondary)
+                    }
+                    Divider()
+                    Toggle("自动检查更新", isOn: $updater.automatic)
+                    Text("每小时检查一次 GitHub 正式版。仅在你点击后下载，安装前会再次确认。")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if let release = updater.available {
+                    WorkspaceCard(invoiceText("可用更新") + " · \(release.version)") {
+                        Text(verbatim: release.name + "　" + size(release.size)).foregroundStyle(.secondary)
+                        if updater.downloading || updater.paused {
+                            ProgressView(value: Double(updater.received), total: Double(release.size))
+                            Text(verbatim: "\(size(updater.received)) / \(size(release.size))　\(updater.received * 100 / release.size)%")
+                                .monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        actions(release)
+                        Divider()
+                        Text("更新内容").font(.headline)
+                        Text(verbatim: release.notes.isEmpty ? invoiceText("此版本没有提供更新说明。") : release.notes)
+                            .lineSpacing(4).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
+        }
+        .alert("安装并重新打开发票小秘书？", isPresented: Binding(
+            get: { pending != nil }, set: { if !$0 { pending = nil } }
+        ), presenting: pending) { release in
+            Button("稍后安装", role: .cancel) { updater.deferInstall() }
+            Button("打开安装器并退出") { updater.install(release) }
+        } message: { release in
+            Text(verbatim: release.version + "\n" + invoiceText("请先保存正在编辑的内容。应用将退出，请在 macOS 安装器中完成授权。安装成功后将自动重新打开；如果取消安装，可手动打开原版。"))
+        }
+    }
+
+    @ViewBuilder private func actions(_ release: InvoiceRelease) -> some View {
+        if updater.downloading {
+            Button("取消下载", role: .cancel) { updater.cancel() }
+        } else if let file = updater.ready {
+            HStack {
+                Button("安装并重新打开") { pending = release }.buttonStyle(.borderedProminent)
+                Button("稍后安装") { updater.deferInstall() }
+                Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+            }.disabled(updater.busy)
+        } else if !updater.busy {
+            HStack {
+                Button(invoiceText(updater.paused ? "继续下载" : (updater.failed ? "重试下载" : "下载更新"))) {
+                    updater.download()
+                }.buttonStyle(.borderedProminent)
+                if updater.paused { Button("重新下载") { updater.download(fresh: true) } }
+            }
+        }
+    }
+
+    private func size(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
 }

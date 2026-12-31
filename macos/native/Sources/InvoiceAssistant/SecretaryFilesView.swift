@@ -63,6 +63,7 @@ struct SecretaryWorkspaceView: View {
     @LocalState private var deleting: [URL] = []
     @LocalState private var destination: URL?
     @LocalState private var search = ""
+    @LocalState private var edit: WorkspaceTextEdit?
 
     private var current: [URL] { items.filter { selected.contains($0) } }
     private var isRoot: Bool { directory.standardizedFileURL.path == workspace.root.standardizedFileURL.path }
@@ -111,6 +112,11 @@ struct SecretaryWorkspaceView: View {
         .padding(20).frame(width: 760, height: 540).disabled(busy)
         .interactiveDismissDisabled(busy)
         .onAppear { refresh() }
+        .sheet(item: $edit) { text in
+            WorkspaceTextEditor(edit: text, workspace: workspace) { backup in
+                refresh(); note = "已保存，旧版副本：" + backup.lastPathComponent
+            }
+        }
         .onChange(of: search) { _, _ in selected.removeAll() }
         .alert(renameItem == nil ? "新建文件夹" : "重命名", isPresented: $naming) {
             TextField("名称", text: $name)
@@ -178,8 +184,15 @@ struct SecretaryWorkspaceView: View {
             if targets.count == 1, let first = targets.first {
                 Button("打开") { open(first) }
                 Button("重命名…") { beginNaming(first) }
+                if !first.hasDirectoryPath, SecretaryOperations.isEditable(first.path) {
+                    Button("编辑文本…") {
+                        do { edit = WorkspaceTextEdit(url: first, original: try SecretaryOperations.editableText(first, workspace)) }
+                        catch { self.error = error.localizedDescription }
+                    }
+                }
             }
             if !targets.isEmpty {
+                Button("移动到…") { move(targets) }
                 if onReference != nil && targets.allSatisfy(canReference) {
                     Button("加入引用") { addReferences(targets) }
                 }
@@ -251,6 +264,22 @@ struct SecretaryWorkspaceView: View {
     private func beginNaming(_ url: URL?) {
         renameItem = url; name = url?.lastPathComponent ?? ""; naming = true
     }
+    private func move(_ urls: [URL]) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false
+        panel.canCreateDirectories = false; panel.directoryURL = workspace.root
+        panel.message = invoiceText("请选择工作区内的目标文件夹")
+        panel.prompt = invoiceText("移动")
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        var failures = [String]()
+        for url in urls {
+            do { try SecretaryOperations.move(url, to: dest, in: workspace) }
+            catch { failures.append(url.lastPathComponent + " · " + error.localizedDescription) }
+        }
+        refresh()
+        if failures.isEmpty { note = "已移动 \(urls.count) 项。" }
+        else { error = "\(failures.count) 项未移动：" + failures.prefix(2).joined(separator: "；") }
+    }
     private func commitName() {
         do {
             if let old = renameItem { try workspace.rename(old, to: name) }
@@ -285,7 +314,7 @@ struct SecretaryWorkspaceView: View {
     }
     private func saveList() {
         do {
-            let file = try workspace.generate(invoiceSpreadsheet(rows), in: directory)
+            let file = try workspace.generate(invoiceWorkbook(rows), in: directory)
             refresh(); note = "已保存 " + file.lastPathComponent
         } catch { self.error = error.localizedDescription }
     }
@@ -308,5 +337,38 @@ struct SecretaryWorkspaceView: View {
                 navigate(dest); note = "已切换工作区。旧位置的文件仍然保留。"
             } catch { self.error = error.localizedDescription }
         }
+    }
+}
+
+private struct WorkspaceTextEdit: Identifiable {
+    let url: URL
+    let original: String
+    var id: URL { url }
+}
+
+private struct WorkspaceTextEditor: View {
+    let edit: WorkspaceTextEdit
+    let workspace: SecretaryDirectory
+    let completion: (URL) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @LocalState private var value = ""
+    @LocalState private var error = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(edit.url.lastPathComponent).font(.title2.bold())
+            Text("保存前会在同一文件夹中保留旧版副本。").foregroundStyle(.secondary)
+            TextEditor(text: $value).font(.system(.body, design: .monospaced)).border(.secondary.opacity(0.3))
+            if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+            HStack {
+                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("保存") {
+                    do {
+                        let backup = try SecretaryOperations.replaceText(edit.url, original: edit.original, content: value, workspace: workspace)
+                        completion(backup); dismiss()
+                    } catch { self.error = error.localizedDescription }
+                }.disabled(value == edit.original).keyboardShortcut(.defaultAction)
+            }
+        }.padding(20).frame(width: 640, height: 460).onAppear { value = edit.original }
     }
 }

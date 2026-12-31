@@ -10,16 +10,38 @@ extension Desktop {
     var selectedRows: [Invoice] { shown.filter { selection.contains($0.id) } }
     var target: [Invoice] { selection.isEmpty && !batchMode ? shown : selectedRows }
     var workbenchIDs: Set<String> { Set(shown.map(\.id)) }
-    var reviewRows: [Invoice] { (selection.isEmpty && !batchMode ? all : selectedRows).filter { !$0.text.isEmpty } }
+    var reviewRows: [Invoice] { target.filter { !$0.text.isEmpty } }
+    var browsingGroups: Bool { !batchMode && groupPath.count < groupLevels.count }
+    var currentWorkbenchName: String {
+        let path = ([folderScopeTitle] + groupPath).joined(separator: " › ")
+        return hasActiveFilter ? path + " · " + invoiceText("筛选结果") : path
+    }
+    var hasActiveFilter: Bool { !search.isEmpty || filter != "全部" || filters != InvoiceFilter() }
+
+    func clearGroupingPath() {
+        groupPath = []
+        selection = []
+        batchAnchor = nil
+    }
+
+    func resetWorkbenchFilters() {
+        search = ""; filter = "全部"; filters = InvoiceFilter(); clearGroupingPath()
+    }
 
     var work: some View {
         VStack(alignment: .leading, spacing: 12) {
             workbenchHeader
-            workbenchToolbar
+            ViewThatFits(in: .horizontal) {
+                workbenchToolbar
+                ScrollView(.horizontal, showsIndicators: false) { workbenchToolbar.fixedSize().padding(.vertical, 2) }
+            }
             searchBar
+            if !groupLevels.isEmpty { groupBreadcrumb }
             HSplitView {
-                invoiceList
-                if preview { workbenchPreview }
+                if browsingGroups { groupList } else {
+                    invoiceList
+                    if preview { workbenchPreview }
+                }
             }
             .background(.background).clipShape(RoundedRectangle(cornerRadius: 10))
         }
@@ -33,9 +55,9 @@ extension Desktop {
     private var workbenchHeader: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(folderScopeTitle).font(.title.bold()).lineLimit(1)
+                Text(groupPath.last ?? folderScopeTitle).font(.title.bold()).lineLimit(1)
                 HStack(spacing: 6) {
-                    Text("\(selection.isEmpty && !batchMode ? "当前范围" : "已选择") · \(target.count) 张")
+                    Text(invoiceText(selection.isEmpty && !batchMode ? "当前范围" : "已选择") + " · \(target.count) " + invoiceText("张"))
                     let missing = target.filter { $0.amount == nil }.count
                     if missing > 0 { Text("· \(missing) 张待补金额").foregroundStyle(.orange) }
                     if selection.isEmpty && !batchMode && shown.count < all.count { Text("· 共 \(all.count) 张") }
@@ -50,7 +72,7 @@ extension Desktop {
     private var workbenchToolbar: some View {
         HStack(spacing: 9) {
             if batchMode {
-                Button(!shown.isEmpty && selection.count == shown.count ? "取消全选" : "全选") {
+                Button(invoiceText(!shown.isEmpty && selection.count == shown.count ? "取消全选" : "全选")) {
                     selection = selection.count == shown.count ? [] : workbenchIDs
                     batchAnchor = nil
                 }.disabled(shown.isEmpty)
@@ -73,8 +95,10 @@ extension Desktop {
                 Spacer()
                 Button("多选") { batchMode = true }.disabled(shown.isEmpty)
             }
+            workbenchTools
             Button { preview.toggle() } label: { Image(systemName: "sidebar.right") }
                 .help("切换原件预览").accessibilityLabel("切换原件预览")
+                .disabled(browsingGroups)
         }.lineLimit(1)
     }
 
@@ -83,9 +107,16 @@ extension Desktop {
             TextField("搜索商户、票号、日期或金额", text: $search).textFieldStyle(.roundedBorder)
             Picker("筛选", selection: $filter) {
                 ForEach(["全部", "待复核"] + Array(Set(categories + s.book.rows.map(\.category))).sorted(), id: \.self) {
-                    Text($0)
+                    Text(invoiceText($0)).tag($0)
                 }
-            }.labelsHidden().frame(width: 136)
+            }.labelsHidden().frame(width: 120)
+            Button { workPanel = .filters } label: { Image(systemName: filters == InvoiceFilter() ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
+                .help("组合筛选").accessibilityLabel("组合筛选")
+            if hasActiveFilter {
+                Button { resetWorkbenchFilters() } label: { Image(systemName: "xmark.circle") }
+                    .help("重置筛选").accessibilityLabel("重置筛选")
+            }
+            groupMenu
             Button("编辑") { editor = selectedRows.first }.disabled(selectedRows.count != 1)
             Menu("移到") { moveMenu(selectedRows) }.fixedSize().disabled(selectedRows.isEmpty)
             Button(role: .destructive) { requestRemoval(selectedRows) } label: { Image(systemName: "trash") }
@@ -138,13 +169,13 @@ extension Desktop {
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text(row.vendor.isEmpty ? row.fileName : row.vendor).fontWeight(.semibold).lineLimit(1)
-                Text([row.date, row.category, row.filePath.isEmpty ? "缺电子原件" : row.status]
+                Text([row.date, invoiceText(row.category), invoiceText(row.filePath.isEmpty ? "缺电子原件" : row.status)]
                         .filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 2)
             if s.book.checked.contains(row.id) { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-            Text(row.amount.map { String(format: "¥ %.2f", $0) } ?? "待补金额")
+            Text(row.amount.map { String(format: "¥ %.2f", $0) } ?? invoiceText("待补金额"))
                 .monospacedDigit().fontWeight(.medium).lineLimit(1).layoutPriority(1)
         }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
@@ -164,7 +195,7 @@ extension Desktop {
                     List(groups.keys.sorted(), id: \.self) { key in
                         let rows = groups[key] ?? []
                         HStack {
-                            Text(key).lineLimit(1)
+                            Text(invoiceText(key)).lineLimit(1)
                             Text("\(rows.count) 张").foregroundStyle(.secondary).font(.callout)
                             Spacer()
                             Text("¥ " + money(rows)).monospacedDigit().lineLimit(1)
@@ -183,7 +214,7 @@ extension Desktop {
         let ids = WorkbenchSelection.context(invoice.id, selected: selection, visible: workbenchIDs)
         let rows = shown.filter { ids.contains($0.id) }
         if batchMode {
-            Button(selection.contains(invoice.id) ? "取消选择这张" : "选择这张") {
+            Button(invoiceText(selection.contains(invoice.id) ? "取消选择这张" : "选择这张")) {
                 if !selection.insert(invoice.id).inserted { selection.remove(invoice.id) }
                 batchAnchor = invoice.id
             }
@@ -212,15 +243,19 @@ extension Desktop {
         let checked = ids.isSubset(of: s.book.checked)
         Button("问小秘书", systemImage: "bubble.left.and.text.bubble.right") { selection = ids; askSecretary() }
         Button("AI 复核…", systemImage: "sparkles") { startReview(rows) }.disabled(rows.allSatisfy { $0.text.isEmpty })
-        Button(checked ? "撤销核对" : "标为已核对", systemImage: "checkmark.circle") {
-            if checked { s.book.checked.subtract(ids) } else { s.book.checked.formUnion(ids) }
-            s.save()
+        Button("补识别原件…", systemImage: "text.viewfinder") { workPanel = .recognition(rows) }
+            .disabled(rows.allSatisfy { $0.filePath.isEmpty })
+        Button("生成汇总报告…", systemImage: "doc.richtext") { workPanel = .report(rows) }.disabled(rows.isEmpty)
+        Button(invoiceText(checked ? "撤销核对" : "标为已核对"), systemImage: "checkmark.circle") {
+            var next = s.book
+            if checked { next.checked.subtract(ids) } else { next.checked.formUnion(ids) }
+            do { try s.commitLedger(next) } catch { s.note = error.localizedDescription }
         }
         Menu("移到") { moveMenu(rows) }
         Button("存入工作区…", systemImage: "folder.badge.plus") { workspaceBatch = WorkbenchWorkspaceBatch(rows: rows) }
         Menu("导出") { exportMenu(rows) }
         Divider()
-        Button(rows.count == 1 ? "删除发票…" : "删除 \(rows.count) 张发票…", role: .destructive) { requestRemoval(rows) }
+        Button(rows.count == 1 ? invoiceText("删除发票…") : String(format: invoiceText("删除 %lld 张发票…"), Int64(rows.count)), role: .destructive) { requestRemoval(rows) }
             .disabled(rows.isEmpty).accessibilityIdentifier("invoice-delete")
     }
 
@@ -233,11 +268,13 @@ extension Desktop {
     }
 
     @ViewBuilder private func exportMenu(_ rows: [Invoice]) -> some View {
+        Button("汇总报告…") { workPanel = .report(rows) }
+        Divider()
         Button("支付证明单 PDF") { output(rows, proof: true) }
         Button("发票粘贴排版 PDF") { output(rows, proof: false) }
         Button("明细 Excel（保存到工作区）") {
             do {
-                let file = try SecretaryFiles.generate(try invoiceSpreadsheet(rows))
+                let file = try SecretaryFiles.generate(try invoiceWorkbook(rows))
                 s.note = "已保存 " + file.lastPathComponent
                 NSWorkspace.shared.activateFileViewerSelecting([file])
             } catch { s.note = error.localizedDescription }
@@ -264,9 +301,12 @@ extension Desktop {
 
     private func move(_ rows: [Invoice], into destination: String) {
         let ids = Set(rows.map(\.id))
-        s.book.moveWorkbenchRows(ids, into: destination)
-        selection.subtract(ids)
-        s.save()
+        var next = s.book
+        next.moveWorkbenchRows(ids, into: destination)
+        do {
+            try s.commitLedger(next)
+            selection.subtract(ids)
+        } catch { s.note = error.localizedDescription }
     }
 
     private func output(_ rows: [Invoice], proof: Bool) {

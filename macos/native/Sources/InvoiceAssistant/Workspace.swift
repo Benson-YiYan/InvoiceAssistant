@@ -9,11 +9,18 @@ enum WorkspacePage: String, CaseIterable, Identifiable {
 }
 
 struct WorkspaceNavigationRow: View {
+    @ObservedObject private var updater = InvoiceUpdater.shared
+    @AppStorage("ia.interfaceLanguage") private var language = "zh-Hans"
     let page: WorkspacePage
     let selected: Bool
     var body: some View {
         Label {
-            Text(page.title).fontWeight(selected ? .semibold : .regular)
+            HStack {
+                Text(invoiceText(page.title, language)).fontWeight(selected ? .semibold : .regular)
+                if page == .general && updater.available != nil {
+                    Circle().fill(.orange).frame(width: 8, height: 8).help(invoiceText("可用更新", language))
+                }
+            }
         } icon: {
             Image(systemName: page.icon)
                 .foregroundStyle(selected ? Color.accentColor : Color.secondary)
@@ -26,7 +33,8 @@ struct WorkspaceNavigationRow: View {
                         in: RoundedRectangle(cornerRadius: 6))
             .id(page.id)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(page.title)
+            .accessibilityLabel(invoiceText(page.title, language))
+            .accessibilityValue(page == .general && updater.available != nil ? invoiceText("可用更新", language) : "")
             .accessibilityIdentifier("workspace-nav-" + page.id)
     }
 }
@@ -52,12 +60,13 @@ struct WorkspaceNavigationList: View {
 }
 
 struct WorkspaceCard<Content: View>: View {
+    @AppStorage("ia.interfaceLanguage") private var language = "zh-Hans"
     let title: String
     @ViewBuilder var content: Content
     init(_ title: String, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(title).font(.headline).accessibilityIdentifier("workspace-card-" + title)
+            Text(invoiceText(title, language)).font(.headline).accessibilityIdentifier("workspace-card-" + title)
             content
         }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))

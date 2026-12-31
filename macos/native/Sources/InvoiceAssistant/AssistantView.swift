@@ -50,38 +50,80 @@ struct InvoiceChatMessage: Codable, Identifiable {
     var output: String?
     var workspaceRoot: String?
     var context: String?
+    var operation: SecretaryOperation?
+    var usedWorkspace: Bool?
     var pendingActions: [String] {
         var titles = [String]()
-        if fileDraft != nil { titles.append("生成文件") }
-        if action == "proof" { titles.append("支付证明单") }
-        if action == "layout" { titles.append("粘贴排版") }
-        if memory != nil { titles.append("添加记忆") }
-        if let proposals, !proposals.isEmpty { titles.append("分类 \(proposals.count) 张") }
+        if fileDraft != nil { titles.append(invoiceText("生成文件")) }
+        if action == "proof" { titles.append(invoiceText("支付证明单")) }
+        if action == "layout" { titles.append(invoiceText("粘贴排版")) }
+        if memory != nil { titles.append(invoiceText("添加记忆")) }
+        if let operation { titles.append(operation.title) }
+        if let proposals, !proposals.isEmpty { titles.append(String(format: invoiceText("分类 %ld 张"), proposals.count)) }
         return titles
     }
     mutating func declineActions() {
         if action == "proof" || action == "layout" { action = nil }
-        fileDraft = nil; memory = nil; proposals = nil
+        fileDraft = nil; memory = nil; proposals = nil; operation = nil
     }
 }
 struct InvoiceConversation: Codable, Identifiable {
     var id = UUID().uuidString
     var title = "新对话"
     var messages = [InvoiceChatMessage]()
-    func history(limit: Int, allowWorkspace: Bool) -> [[String: String]] {
+    var displayTitle: String { title == "新对话" && messages.isEmpty ? invoiceText("新对话") : title }
+    private func safeHistory(allowWorkspace: Bool) -> ArraySlice<InvoiceChatMessage> {
         // Stop at the first workspace turn: later replies may quote it, too.
-        let safe = allowWorkspace ? messages[...] : messages.prefix { item in
-            item.files?.contains(where: { $0.hasPrefix("工作区 · ") }) != true
+        allowWorkspace ? messages[...] : messages.prefix { item in
+            item.usedWorkspace != true && item.output == nil && item.operation == nil &&
+                item.files?.contains(where: { $0.hasPrefix("工作区 · ") }) != true
         }
-        return safe.suffix(max(0, limit)).map { ["role": $0.role, "content": $0.text] }
+    }
+    func history(limit: Int, allowWorkspace: Bool) -> [[String: String]] {
+        safeHistory(allowWorkspace: allowWorkspace).suffix(max(0, limit)).map { ["role": $0.role, "content": $0.text] }
+    }
+    /// Local extractive compression: keep useful amounts and corrections,
+    /// preserve speaker and chronology, and never issue a second AI request.
+    func earlierSummary(limit: Int, allowWorkspace: Bool) -> String {
+        guard limit > 0 else { return "" }
+        let older = safeHistory(allowWorkspace: allowWorkspace).dropLast(limit)
+        var parts = [String](), budget = 4_000
+        for message in older.suffix(80).reversed() where ["user", "assistant"].contains(message.role) {
+            let raw = String(message.text.prefix(4_000))
+            let lines = raw.components(separatedBy: .newlines).filter { !$0.isEmpty }
+            guard let first = lines.first else { continue }
+            var part = (message.role == "user" ? "用户：" : "小秘书：") + String(first.prefix(105))
+            if let key = lines.dropFirst().first(where: { $0.range(of: #"更正|改成|不要|注意|确认|合计|[0-9]"#, options: .regularExpression) != nil }) {
+                part += " … " + String(key.prefix(100))
+            } else if raw.count > 105 { part += " … " + String(raw.dropFirst(105).suffix(60)) }
+            guard part.count + 1 <= budget else { break }
+            parts.append(part)
+            budget -= part.count + 1
+        }
+        return parts.reversed().joined(separator: "\n")
+    }
+    func isDiscardable(draft: ChatDraft?, generating: String?) -> Bool {
+        id != generating && title == "新对话" && messages.isEmpty && draft?.isEmpty != false
     }
 }
-private struct ChatDraft {
+struct ChatDraft {
     var question = ""
     var scope = SecretaryScope()
     var modes = SecretaryModes()
     var files = [URL]()
     var references = Set<URL>()
+    var isEmpty: Bool {
+        question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty && references.isEmpty &&
+            scope == SecretaryScope() && modes == SecretaryModes()
+    }
+    var filenames: [String] {
+        files.map { references.contains($0) ? "工作区 · " + (SecretaryFiles.relativePath($0) ?? $0.lastPathComponent) : $0.lastPathComponent }
+    }
+    var modeLabels: [String] {
+        [(modes.web,"联网搜索"),(modes.workspace,"引用工作区"),(modes.generation,"生成文件"),(modes.memory,"更新记忆")]
+            .compactMap { $0.0 == .auto ? nil : invoiceText($0.1) + ": " + invoiceText($0.0.title) }
+    }
+    func includesRules(_ preferences: SecretaryPreferences) -> Bool { scope.source != .none && preferences.includeRules }
 }
 private enum ChatSheet: String, Identifiable {
     case scope, invoices, workspace, searchWorkspace, memory, classification
@@ -123,6 +165,11 @@ struct InvoiceAssistantView: View {
     @LocalState private var unsent = [String: ChatDraft]()
     @LocalState private var error = ""
     @LocalState private var busy = false
+    @LocalState private var generating: String?
+    @LocalState private var pendingDraft: ChatDraft?
+    @LocalState private var notices = [String: String]()
+    @LocalState private var visibleCount = 60
+    @LocalState private var partialAnswer = ""
     @LocalState private var requestID = UUID()
     @LocalState private var task: Task<Void, Never>?
     @LocalState private var stage = ""
@@ -144,20 +191,24 @@ struct InvoiceAssistantView: View {
     @AppStorage("ia.showChats") private var showChats = true
     @AppStorage("ia.enter") private var enter = false
     @AppStorage("ia.bodySize") private var size = 15.0
-    @AppStorage("ia.memory") private var memory = ""
     @AppStorage("ia.assistantName") private var assistantName = ""
     @AppStorage("ia.userName") private var userName = ""
     private var current: InvoiceConversation? { archive.chats.first { $0.id == chatID } }
     private var messages: [InvoiceChatMessage] { current?.messages ?? [] }
+    private var busyHere: Bool { busy && generating == chatID }
     private var rows: [Invoice] { draft.scope.resolve(book: store.book, work: workRows) }
-    private var scopeName: String { draft.scope.label(book: store.book, workName: workName) }
-    private var available: [Invoice] { draft.scope.available(book: store.book, work: workRows) }
-    private var helperName: String { assistantName.isEmpty ? "小秘书" : assistantName }
-    private var scopeSummary: String { "\(scopeName) · \(rows.count) 张 · ¥ \(money(rows))" }
-    private var canSend: Bool { isEnabled && !busy && (!draft.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !draft.files.isEmpty) }
-    private var referencePicker: ChatSheet {
-        draft.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .workspace : .searchWorkspace
+    private var scopeName: String {
+        var scope = draft.scope
+        scope.selected = nil
+        let name = scope.label(book: store.book, workName: workName)
+        let title = scope.source == .folders && !scope.folderIDs.isEmpty ? name : invoiceText(name)
+        return draft.scope.selected == nil ? title : title + " · " + invoiceText("指定发票")
     }
+    private var available: [Invoice] { draft.scope.available(book: store.book, work: workRows) }
+    private var helperName: String { assistantName.isEmpty ? invoiceText("小秘书") : assistantName }
+    private var speakerName: String { userName.isEmpty ? invoiceText("你") : userName }
+    private var scopeSummary: String { scopeName + " · " + String(format: invoiceText("%ld 张发票"), rows.count) + " · ¥ " + money(rows) }
+    private var canSend: Bool { isEnabled && !busy && (!draft.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !draft.files.isEmpty) }
 
     var body: some View {
         HSplitView {
@@ -168,7 +219,7 @@ struct InvoiceAssistantView: View {
                 transcript
                 if !error.isEmpty || !archive.error.isEmpty {
                     HStack(alignment: .top) {
-                        Text(error.isEmpty ? archive.error : error).foregroundStyle(.red).font(.callout).textSelection(.enabled)
+                        Text(invoiceText(error.isEmpty ? archive.error : error)).foregroundStyle(.red).font(.callout).textSelection(.enabled)
                         Spacer()
                         Button("关闭") { error = ""; archive.error = "" }.buttonStyle(.plain)
                     }.padding(10)
@@ -177,7 +228,10 @@ struct InvoiceAssistantView: View {
             }.frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }
         .onAppear { if chatID.isEmpty { chatID = archive.chats.first?.id ?? "" } }
-        .onChange(of: askRequest) { _,_ in draft.scope = SecretaryScope() }
+        .onChange(of: askRequest) { _,_ in
+            if busyHere { newChat() }
+            draft.scope = SecretaryScope()
+        }
         .sheet(item: $sheet) { which in sheetView(which) }
         .sheet(item: $previewItem) { item in
             if let file = item.fileDraft {
@@ -196,10 +250,13 @@ struct InvoiceAssistantView: View {
         .alert("删除这段对话？", isPresented: presence($deleteID), presenting: deleteID) { id in
             Button("取消", role: .cancel) {}
             Button("删除", role: .destructive) {
+                guard id != generating else { return }
                 archive.chats.removeAll { $0.id == id }
                 unsent[id] = nil
-                if chatID == id { chatID = ""; draft = ChatDraft(); select(archive.chats.first?.id ?? "") }
+                notices[id] = nil
+                if chatID == id { chatID = ""; draft = ChatDraft(); error = ""; select(archive.chats.first?.id ?? "") }
                 archive.save()
+                InvoiceLog.record("chat.deleted")
             }
         } message: { _ in Text("保留发票和已生成的工作区文件。") }
         .alert("重命名对话", isPresented: presence($renameID), presenting: renameID) { id in
@@ -215,7 +272,7 @@ struct InvoiceAssistantView: View {
         .alert("忽略这条回复的待确认操作？", isPresented: presence($declineItem), presenting: declineItem) { item in
             Button("取消", role: .cancel) {}
             Button("忽略") { update(item.id) { $0.declineActions() } }
-        } message: { item in Text("不会执行：\(item.pendingActions.joined(separator: "、"))。对话内容仍会保留。") }
+        } message: { item in Text(String(format: invoiceText("不会执行：%@。对话内容仍会保留。"), item.pendingActions.joined(separator: " · "))) }
     }
     private func presence<Value>(_ binding: Binding<Value?>) -> Binding<Bool> {
         Binding(get: { binding.wrappedValue != nil }, set: { if !$0 { binding.wrappedValue = nil } })
@@ -244,25 +301,30 @@ struct InvoiceAssistantView: View {
                 Button("刷新", systemImage: "arrow.clockwise") {
                     archive.reload()
                     if current == nil { select(archive.chats.first?.id ?? "") }
-                }.help("刷新对话")
+                }.help("刷新对话").disabled(busy)
                 Button("新建对话", systemImage: "plus") { newChat() }.help("新建对话")
-            }.labelStyle(.iconOnly).disabled(busy).padding(.horizontal, 12).frame(height: 48)
+            }.labelStyle(.iconOnly).padding(.horizontal, 12).frame(height: 48)
             Divider()
             if !archive.chats.isEmpty {
                 TextField("搜索对话", text: $search).textFieldStyle(.roundedBorder).padding(8)
             }
             List {
-                ForEach(archive.chats.filter { chat in search.isEmpty || chat.title.localizedCaseInsensitiveContains(search) || chat.messages.contains(where: { $0.text.localizedCaseInsensitiveContains(search) }) }) { chat in
+                ForEach(archive.chats.filter { chat in search.isEmpty || chat.displayTitle.localizedCaseInsensitiveContains(search) || chat.messages.contains(where: { $0.text.localizedCaseInsensitiveContains(search) }) }) { chat in
                     Button { select(chat.id) } label: {
-                        Text(chat.title).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 6) {
+                            if generating == chat.id { ProgressView().controlSize(.small).help("正在生成") }
+                            else if notices[chat.id] != nil { Image(systemName: "exclamationmark.circle").help("有新提示") }
+                            else if unsent[chat.id]?.isEmpty == false { Image(systemName: "pencil").help("有草稿") }
+                            Text(chat.displayTitle).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                        }
                             .padding(.vertical, 6).contentShape(Rectangle())
                             .foregroundStyle(chat.id == chatID ? Color.white : Color.primary)
-                    }.buttonStyle(.plain).disabled(busy)
+                    }.buttonStyle(.plain)
                         .listRowBackground(chat.id == chatID ? Color.accentColor : Color.clear)
                         .contextMenu {
                             Button("复制对话为 Markdown") { copy(chat) }
-                            Button("重命名") { newName = chat.title; renameID = chat.id }.disabled(busy)
-                            Button("删除对话", role: .destructive) { deleteID = chat.id }.disabled(busy)
+                            Button("重命名") { newName = chat.title; renameID = chat.id }
+                            Button("删除对话", role: .destructive) { deleteID = chat.id }.disabled(generating == chat.id)
                         }
                 }
             }.listStyle(.sidebar)
@@ -273,7 +335,7 @@ struct InvoiceAssistantView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 9) {
                 Button("对话列表", systemImage: "sidebar.left") { showChats.toggle() }.labelStyle(.iconOnly).help("显示或隐藏对话列表")
-                Text(current?.title ?? "新对话").font(.headline).lineLimit(1).truncationMode(.middle)
+                Text(current?.displayTitle ?? invoiceText("新对话")).font(.headline).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 6)
                 ViewThatFits(in: .horizontal) {
                     tools
@@ -289,23 +351,23 @@ struct InvoiceAssistantView: View {
                 }
                 Spacer()
                 if rows.contains(where: { $0.amount == nil }) { Text("含待补金额").foregroundStyle(.orange) }
-            }.font(.callout).foregroundStyle(.secondary).disabled(busy)
+            }.font(.callout).foregroundStyle(.secondary).disabled(busyHere)
         }.padding(.horizontal, 15).padding(.vertical, 11)
     }
     private var tools: some View {
         HStack(spacing: 6) {
             Button("导入发票", systemImage: "square.and.arrow.down", action: onImport).help("导入发票")
             Button("报销规则", systemImage: "list.bullet.clipboard", action: onRules).help("报销规则")
-            Button("工作区", systemImage: "folder") { sheet = .workspace }.help("工作区")
+            Button("工作区", systemImage: "folder") { sheet = .workspace }.help("工作区").disabled(busyHere)
             Menu("生成文件", systemImage: "doc.badge.plus") {
                 Button("支付证明单 PDF") { export(true) }
                 Button("发票粘贴排版 PDF") { export(false) }
                 Divider()
                 Button("发票明细 Excel") { exportTable() }
                 Button("自定义文件…") { draft.modes.generation = .require }
-            }.fixedSize().help("生成文件")
+            }.fixedSize().help("生成文件").disabled(busyHere)
             Button("新对话", systemImage: "square.and.pencil") { newChat() }.help("新对话")
-        }.controlSize(.regular).disabled(busy)
+        }.controlSize(.regular)
     }
 
     private var transcript: some View {
@@ -313,26 +375,45 @@ struct InvoiceAssistantView: View {
             VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
-                    if messages.isEmpty && !busy { welcome }
-                    ForEach(messages) { item in message(item) }
-                    if busy {
-                        Text(pendingQuestion).textSelection(.enabled)
+                    let page = messages.suffix(visibleCount)
+                    if messages.count > visibleCount {
+                        Button(invoiceText("加载更早的消息") + " · \(messages.count - visibleCount)") {
+                            let anchor = page.first?.id
+                            visibleCount += 60
+                            if let anchor { DispatchQueue.main.async { proxy.scrollTo(anchor, anchor: .top) } }
+                        }.buttonStyle(.link).frame(maxWidth: .infinity)
+                    }
+                    if messages.isEmpty && !busyHere { welcome }
+                    ForEach(page) { item in message(item) }
+                    if busyHere {
+                        Text(verbatim: pendingQuestion).textSelection(.enabled)
                         if !pendingFiles.isEmpty { Text(pendingFiles.joined(separator: " · ")).font(.callout).foregroundStyle(.secondary) }
-                        HStack(spacing: 10) { ProgressView().controlSize(.small); Text(stage).foregroundStyle(.secondary) }.padding(.vertical, 8)
+                        if !partialAnswer.isEmpty {
+                            VStack(alignment: .leading, spacing: 9) {
+                                Label(helperName, systemImage: "sparkles").font(.headline).foregroundStyle(Color.accentColor)
+                                Text(verbatim: partialAnswer).font(.system(size: size)).lineSpacing(5).textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }.padding(14).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        HStack(spacing: 10) { ProgressView().controlSize(.small); Text(invoiceText(stage)).foregroundStyle(.secondary) }.padding(.vertical, 8)
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }.padding(18).frame(maxWidth: 960, alignment: .leading).frame(maxWidth: .infinity)
             }
             .onChange(of: messages.count) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
-            .onChange(of: busy) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
-            .onChange(of: chatID, initial: true) { _, _ in if !messages.isEmpty { proxy.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: busyHere) { _, _ in if busyHere { proxy.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: partialAnswer) { _, _ in if busyHere { proxy.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: chatID, initial: true) { _, _ in if !messages.isEmpty || busyHere { proxy.scrollTo("bottom", anchor: .bottom) } }
             let pending = messages.filter { !$0.pendingActions.isEmpty }
             if !pending.isEmpty {
                 HStack {
-                    Menu("查看待确认操作 · \(pending.reduce(0) { $0 + $1.pendingActions.count })", systemImage: "tray") {
+                    Menu(invoiceText("查看待确认操作") + " · \(pending.reduce(0) { $0 + $1.pendingActions.count })", systemImage: "tray") {
                         ForEach(pending.reversed()) { item in
                             Button(item.pendingActions.joined(separator: "、") + " · " + String(item.text.prefix(24))) {
-                                proxy.scrollTo(item.id, anchor: .center)
+                                if let index = messages.firstIndex(where: { $0.id == item.id }) {
+                                    visibleCount = max(visibleCount, messages.count - index)
+                                    DispatchQueue.main.async { proxy.scrollTo(item.id, anchor: .center) }
+                                }
                             }
                         }
                     }.fixedSize()
@@ -348,8 +429,8 @@ struct InvoiceAssistantView: View {
             Text("今天想先处理哪些发票？").font(.title.bold())
             Text("在下方点「+」可以选票、添加附件，或指定我联网查资料。").foregroundStyle(.secondary)
             ForEach(["按报销规则分类，列出需要我确认的票据", "核对金额，检查重复票和缺失的原件", "按费用类别汇总，生成一份 Excel 明细表"], id: \.self) { prompt in
-                Button { draft.question = prompt } label: {
-                    HStack { Text(prompt); Spacer(); Image(systemName: "arrow.up.left") }.padding(11).frame(maxWidth: .infinity, alignment: .leading)
+                Button { draft.question = invoiceText(prompt) } label: {
+                    HStack { Text(invoiceText(prompt)); Spacer(); Image(systemName: "arrow.up.left") }.padding(11).frame(maxWidth: .infinity, alignment: .leading)
                 }.buttonStyle(.plain).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
             }
         }.padding(.vertical, 14)
@@ -358,7 +439,7 @@ struct InvoiceAssistantView: View {
     private func message(_ item: InvoiceChatMessage) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Label(item.role == "user" ? (userName.isEmpty ? "你" : userName) : helperName, systemImage: item.role == "user" ? "person.circle" : "sparkles").font(.headline).foregroundStyle(item.role == "user" ? Color.secondary : Color.accentColor)
+                Label(item.role == "user" ? speakerName : helperName, systemImage: item.role == "user" ? "person.circle" : "sparkles").font(.headline).foregroundStyle(item.role == "user" ? Color.secondary : Color.accentColor)
                 Spacer()
                 Button("复制消息", systemImage: "doc.on.doc") { pasteboard(item.text) }.buttonStyle(.plain).labelStyle(.iconOnly).help("复制消息")
             }
@@ -366,11 +447,14 @@ struct InvoiceAssistantView: View {
             if let names = item.files, !names.isEmpty {
                 Label(names.joined(separator: "、"), systemImage: "paperclip").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             }
-            Text(renderedMessage(item)).font(.system(size: size)).lineSpacing(5).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .environment(\.openURL, OpenURLAction { url in url.scheme == "https" ? .systemAction : .discarded })
+            if item.role == "assistant" {
+                SecretaryMarkdown(text: item.text, size: size).equatable()
+            } else {
+                Text(verbatim: item.text).font(.system(size: size)).lineSpacing(5).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let links = item.sources, !links.isEmpty {
-                DisclosureGroup("联网来源 · \(links.count)") {
+                DisclosureGroup(invoiceText("联网来源") + " · \(links.count)") {
                     ForEach(links) { link in
                         if link.url.scheme == "https" {
                             Link(destination: link.url) { Label(link.title, systemImage: "link").lineLimit(2).frame(maxWidth: .infinity, alignment: .leading) }.help(link.url.absoluteString)
@@ -385,25 +469,23 @@ struct InvoiceAssistantView: View {
             }
         }.padding(14).background(item.role == "user" ? Color.accentColor.opacity(0.07) : Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
     }
-    private func renderedMessage(_ item: InvoiceChatMessage) -> AttributedString {
-        guard item.role == "assistant",
-              let markdown = try? AttributedString(markdown: item.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
-            return AttributedString(item.text)
-        }
-        return markdown
-    }
     @ViewBuilder private func actions(_ item: InvoiceChatMessage) -> some View {
+        if let op = item.operation {
+            SecretaryOperationCard(operation: op, message: item, store: store) { receipt in
+                update(item.id) { $0.operation = nil; $0.text += "\n\n" + receipt }
+            }.disabled(busy)
+        }
         if let path = item.output {
             if item.workspaceRoot == SecretaryFiles.root.path, let url = SecretaryFiles.resolve(path) {
                 SecretaryFileCard(url: url)
-            } else { Text("文件已移动或工作区已切换 · " + path).font(.callout).foregroundStyle(.secondary) }
+            } else { Text(invoiceText("文件已移动或工作区已切换") + " · " + path).font(.callout).foregroundStyle(.secondary) }
         }
         if let file = item.fileDraft {
-            Button("预览并生成 " + file.name, systemImage: "doc.badge.gearshape") { previewItem = item }.disabled(busy)
+            Button(invoiceText("预览并生成") + " " + file.name, systemImage: "doc.badge.gearshape") { previewItem = item }.disabled(busy)
         }
         if item.memory != nil { Button("查看记忆建议", systemImage: "book") { memoryItem = item }.disabled(busy) }
         if let action = item.action, ["proof", "layout"].contains(action) {
-            Button(action == "proof" ? "生成支付证明单 PDF" : "生成发票粘贴排版 PDF", systemImage: "doc.badge.gearshape") {
+            Button(invoiceText(action == "proof" ? "生成支付证明单 PDF" : "生成发票粘贴排版 PDF"), systemImage: "doc.badge.gearshape") {
                 export(action == "proof", from: item)
             }.disabled(busy)
         }
@@ -414,46 +496,56 @@ struct InvoiceAssistantView: View {
             }.disabled(busy)
         }
         if let values = item.proposals, !values.isEmpty {
-            Button("查看分类建议 · \(values.count) 张", systemImage: "checklist") { prepareProposal(item) }.disabled(busy)
+            Button(invoiceText("查看分类建议") + " · \(values.count)", systemImage: "checklist") { prepareProposal(item) }.disabled(busy)
         }
     }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 7) {
+            if busy, !busyHere, let id = generating {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text("另一段对话正在生成，当前可编辑草稿。").font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("查看回复") { select(id) }
+                    Button("停止生成") { stop() }
+                }.controlSize(.small)
+            }
             if !draft.modes.labels.isEmpty || draft.scope != SecretaryScope() {
                 HStack {
-                    Text((draft.modes.labels + (draft.scope == SecretaryScope() ? [] : [scopeName])).joined(separator: "、"))
+                    Text((draft.modeLabels + (draft.scope == SecretaryScope() ? [] : [scopeName])).joined(separator: " · "))
                         .font(.callout).lineLimit(2).foregroundStyle(Color.accentColor)
                     Spacer()
                     Button("清除指定") { draft.modes = SecretaryModes(); draft.scope = SecretaryScope() }.controlSize(.small)
-                }.disabled(busy)
+                }.disabled(busyHere)
             }
             if !draft.files.isEmpty {
                 ScrollView(.horizontal) {
                     HStack {
                         ForEach(draft.files, id: \.self) { file in
-                            Button((draft.references.contains(file) ? "工作区 · " : "") + file.lastPathComponent, systemImage: "xmark.circle") {
+                            Button((draft.references.contains(file) ? invoiceText("工作区") + " · " : "") + file.lastPathComponent, systemImage: "xmark.circle") {
                                 draft.files.removeAll { $0 == file }; draft.references.remove(file)
-                            }.help("移除附件 · " + file.lastPathComponent)
+                            }.help(invoiceText("移除附件") + " · " + file.lastPathComponent)
                         }
                     }
-                }.controlSize(.small).disabled(busy)
+                }.controlSize(.small).disabled(busyHere)
             }
             VStack(spacing: 3) {
                 ZStack(alignment: .topLeading) {
                     if draft.question.isEmpty {
-                        Text("问\(helperName)，或将文件拖到这里").foregroundStyle(.tertiary).padding(.leading, 10).padding(.top, 5).allowsHitTesting(false)
+                        Text(String(format: invoiceText("问%@，或将文件拖到这里"), helperName)).foregroundStyle(.tertiary).padding(.leading, 10).padding(.top, 5).allowsHitTesting(false)
                     }
-                    ChatComposer(text: $draft.question, enabled: !busy, enterToSend: enter, size: size, send: send)
+                    ChatComposer(text: $draft.question, enabled: !busyHere, enterToSend: enter, size: size, send: send)
+                        .id(chatID)
                         .frame(height: max(55, size * 3.5)).accessibilityLabel("输入发票相关问题")
                 }
                 HStack(spacing: 8) {
                     options
                     Button("上传附件", systemImage: "paperclip") { addFiles(SecretaryFiles.pickAttachments()) }
-                        .labelStyle(.iconOnly).help("上传附件").disabled(busy)
-                    Text(enter ? "Enter 发送 · ⇧↩ 换行" : "⌘↩ 发送").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .labelStyle(.iconOnly).help("上传附件").disabled(busyHere)
+                    Text(invoiceText(enter ? "Enter 发送 · ⇧↩ 换行" : "⌘↩ 发送")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
-                    if busy { Button("停止", systemImage: "stop.fill") { stop() } }
+                    if busyHere { Button("停止", systemImage: "stop.fill") { stop() } }
                     else {
                         Button("发送", systemImage: "arrow.up") { send() }.buttonStyle(.borderedProminent).disabled(!canSend)
                     }
@@ -461,7 +553,7 @@ struct InvoiceAssistantView: View {
             }.padding(7).background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 11))
                 .overlay(RoundedRectangle(cornerRadius: 11).stroke(dropTarget ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: dropTarget ? 2 : 1))
                 .dropDestination(for: URL.self) { urls, _ in
-                    guard !busy, !urls.isEmpty else { return false }; addFiles(urls); return true
+                    guard !busyHere, !urls.isEmpty else { return false }; addFiles(urls); return true
                 } isTargeted: { dropTarget = $0 }
         }.padding(.horizontal, 15).padding(.vertical, 11).background(.bar)
     }
@@ -482,7 +574,7 @@ struct InvoiceAssistantView: View {
             Divider()
             Button("记忆与指令…", systemImage: "book.closed") { sheet = .memory }
         } label: { Image(systemName: "plus").font(.system(size: 16, weight: .medium)).frame(width: 22, height: 20) }
-            .fixedSize().accessibilityIdentifier("agent-options-menu").accessibilityLabel("对话选项").help("对话选项").disabled(busy)
+            .fixedSize().accessibilityIdentifier("agent-options-menu").accessibilityLabel("对话选项").help("对话选项").disabled(busyHere)
     }
     private func modeMenu(_ label: String, _ icon: String, _ mode: Binding<SecretaryMode>) -> some View {
         Menu {
@@ -490,18 +582,17 @@ struct InvoiceAssistantView: View {
                 Button {
                     mode.wrappedValue = option
                     if label == "引用工作区" {
-                        if option == .require && draft.references.isEmpty { sheet = referencePicker }
                         if option == .forbid {
                             draft.files.removeAll { draft.references.contains($0) }
                             draft.references = []
                         }
                     }
                 } label: {
-                    if mode.wrappedValue == option { Label(option.title, systemImage: "checkmark") }
-                    else { Text(option.title) }
+                    if mode.wrappedValue == option { Label(invoiceText(option.title), systemImage: "checkmark") }
+                    else { Text(invoiceText(option.title)) }
                 }
             }
-        } label: { Label(label + (mode.wrappedValue == .auto ? "" : " · " + mode.wrappedValue.title), systemImage: icon) }
+        } label: { Label(invoiceText(label) + (mode.wrappedValue == .auto ? "" : " · " + invoiceText(mode.wrappedValue.title)), systemImage: icon) }
     }
     private func addFiles(_ urls: [URL], workspace: Bool = false) {
         for url in urls {
@@ -521,11 +612,11 @@ struct InvoiceAssistantView: View {
     private var classificationSheet: some View {
         VStack(alignment: .leading, spacing: 15) {
             Text("确认分类建议").font(.title2.bold())
-            Text("将更新勾选的 \(approved.count) 张发票。标准分类目录中的发票随类别移动，自建批次保留原位置。").foregroundStyle(.secondary)
+            Text(String(format: invoiceText("将更新勾选的 %ld 张发票。标准分类目录中的发票随类别移动，自建批次保留原位置。"), approved.count)).foregroundStyle(.secondary)
             List(proposalRows) { row in
                 Toggle(isOn: Binding(get: { approved.contains(row.id) }, set: { if $0 { approved.insert(row.id) } else { approved.remove(row.id) } })) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("\(row.date)  \(row.vendor.isEmpty ? row.fileName : row.vendor)    \(row.amount == nil ? "待补金额" : "¥ " + money([row]))").lineLimit(2)
+                        Text("\(row.date)  \(row.vendor.isEmpty ? row.fileName : row.vendor)    \(row.amount == nil ? invoiceText("待补金额") : "¥ " + money([row]))").lineLimit(2)
                         Text("\(row.category)  →  \(proposed[row.id] ?? row.category)").font(.callout).foregroundStyle(.secondary)
                     }.padding(.vertical, 4)
                 }
@@ -538,17 +629,25 @@ struct InvoiceAssistantView: View {
         }.padding(22).frame(width: 660, height: 480)
     }
     private func newChat() {
+        if chatID.isEmpty && !draft.isEmpty { ensureChat() }
         let chat = InvoiceConversation()
         archive.chats.insert(chat, at: 0)
         select(chat.id)
+        let empty = Set(archive.chats.filter { $0.id != chat.id && $0.isDiscardable(draft: unsent[$0.id], generating: generating) }.map(\.id))
+        archive.chats.removeAll { empty.contains($0.id) }
+        for id in empty { unsent[id] = nil; notices[id] = nil }
         search = ""; archive.save()
     }
     private func select(_ id: String) {
         guard id != chatID else { return }
-        if !chatID.isEmpty { unsent[chatID] = draft }
+        if !chatID.isEmpty {
+            unsent[chatID] = draft.isEmpty ? nil : draft
+            if !error.isEmpty { notices[chatID] = error }
+        }
         chatID = id
         draft = unsent.removeValue(forKey: id) ?? ChatDraft()
-        error = ""
+        visibleCount = 60
+        error = notices.removeValue(forKey: id) ?? ""
     }
     private func ensureChat() {
         if current == nil {
@@ -558,62 +657,138 @@ struct InvoiceAssistantView: View {
     }
     private func append(_ item: InvoiceChatMessage) {
         ensureChat()
-        guard let index = archive.chats.firstIndex(where: { $0.id == chatID }) else { return }
+        append([item], to: chatID)
+    }
+    private func append(_ items: [InvoiceChatMessage], to target: String) {
+        guard let index = archive.chats.firstIndex(where: { $0.id == target }), let first = items.first else { return }
         if archive.chats[index].messages.isEmpty && archive.chats[index].title == "新对话" {
-            archive.chats[index].title = String(item.text.prefix(26))
+            archive.chats[index].title = String(first.text.prefix(26))
         }
-        archive.chats[index].messages.append(item)
+        archive.chats[index].messages.append(contentsOf: items)
         archive.save()
     }
     private func update(_ id: String, _ change: (inout InvoiceChatMessage) -> Void) {
-        guard let i = archive.chats.firstIndex(where: { $0.id == chatID }),
+        guard let i = archive.chats.firstIndex(where: { $0.messages.contains { $0.id == id } }),
               let j = archive.chats[i].messages.firstIndex(where: { $0.id == id }) else { return }
         change(&archive.chats[i].messages[j]); archive.save()
     }
     private func send() {
         guard canSend else { return }
         let text = draft.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        let input = text.isEmpty ? "请阅读所附文件，概括内容并标出与发票有关的信息。" : text
-        let context = rows, params = draft, prefs = SecretaryPreferences()
+        let input = text.isEmpty ? invoiceText("请阅读所附文件，概括内容并标出与发票有关的信息。") : text
+        let context = rows, original = draft, prefs = SecretaryPreferences(), settings = savedAI()
         let summary = scopeSummary
+        let workspace = SecretaryFiles.workspace
+        let mode = SecretaryWorkspacePolicy.effective(original.modes.workspace, question: input)
+        if input.count > 12_000 { error = "这条消息太长，请分成几次发送。"; return }
         if context.count > 200 { error = "本次最多引用 200 张发票，请用「+」选择发票范围。"; return }
-        if params.modes.workspace == .require && params.references.isEmpty {
-            error = "已指定必须引用工作区，请选择要引用的文件。"; sheet = referencePicker; return
-        }
-        if params.references.contains(where: { SecretaryFiles.relativePath($0) == nil }) {
+        if original.references.contains(where: { workspace.relativePath($0) == nil }) {
             error = "工作区文件已移动或保存位置有变化，请重新选择。"; return
         }
-        if params.modes.workspace == .forbid && params.files.contains(where: { SecretaryFiles.relativePath($0) != nil }) {
+        if mode == .forbid && original.files.contains(where: { workspace.relativePath($0) != nil }) {
             error = "本次禁止引用工作区，请移除工作区文件。"; return
         }
-        let rules = params.scope.source == .none ? "" : store.book.rules
-        let history = current?.history(limit: prefs.historyTurns, allowWorkspace: params.modes.workspace != .forbid) ?? []
-        let names = params.files.map { (params.references.contains($0) ? "工作区 · " : "") + $0.lastPathComponent }
-        error = ""; busy = true; pendingQuestion = input; pendingFiles = names
+        if mode == .forbid && original.modes.workspace == .require {
+            error = "消息与「必须引用工作区」冲突，请先调整指定。"; return
+        }
+        let includeRules = original.includesRules(prefs)
+        let rules = includeRules ? store.book.rules : ""
+        let managementBook = includeRules ? store.book : Ledger()
+        let history = current?.history(limit: prefs.historyTurns, allowWorkspace: mode != .forbid) ?? []
+        let earlier = prefs.compressHistory ? (current?.earlierSummary(limit: prefs.historyTurns, allowWorkspace: mode != .forbid) ?? "") : ""
+        ensureChat()
+        let origin = chatID, request = UUID()
+        requestID = request; generating = origin; busy = true; pendingDraft = original
+        error = ""; pendingQuestion = input; pendingFiles = original.filenames; partialAnswer = ""
         draft.question = ""
-        let request = UUID(); requestID = request
+        InvoiceLog.record("chat.started", detail: String(context.count))
         task = Task { @MainActor in
-            defer { if requestID == request { busy = false; task = nil; pendingQuestion = "" } }
+            defer { if requestID == request { clearRequest() } }
             do {
+                try Task.checkCancellation()
+                var params = original
+                params.modes.workspace = mode
+                params.references.formUnion(params.files.filter { workspace.relativePath($0) != nil })
+                var warnings = [String]()
+                if SecretaryWorkspacePolicy.shouldSearch(question: input, mode: mode, enabled: prefs.autoWorkspace,
+                        hasReferences: !params.references.isEmpty, hasAttachments: !params.files.isEmpty) {
+                    stage = "正在查找相关工作区文件…"
+                    do {
+                        let found = try await SecretaryWorkspacePolicy.references(in: workspace, question: input, slots: 10 - params.files.count)
+                        try Task.checkCancellation()
+                        params.files += found
+                        params.references.formUnion(found)
+                        if found.isEmpty && input.contains("工作区") { warnings.append("未找到可自动引用的工作区文件。") }
+                    } catch is CancellationError { throw CancellationError() }
+                    catch {
+                        if mode == .require { throw error }
+                        warnings.append("本次未能自动查找工作区文件。")
+                    }
+                }
+                try Task.checkCancellation()
+                if mode == .require && params.references.isEmpty {
+                    if chatID == origin { sheet = text.isEmpty ? .workspace : .searchWorkspace }
+                    throw aiError("没有找到明确匹配的工作区资料，请手动选取要引用的文件。")
+                }
+                guard SecretaryFiles.root == workspace.root else { throw aiError("工作区已切换，请重新发送。") }
+                let names = params.filenames
+                pendingFiles = names
                 stage = "正在读取附件和工作区文件…"
                 let documents = try await SecretaryFiles.context(for: params.files)
                 try Task.checkCancellation()
+                let unreadable = SecretaryFiles.attachmentWarnings(documents)
+                if !unreadable.isEmpty { warnings.append(unreadable) }
+                if mode == .require {
+                    let files = try JSONSerialization.jsonObject(with: Data(documents.utf8)) as? [[String: String]] ?? []
+                    let paths = Set(params.references.compactMap { workspace.relativePath($0) })
+                    guard files.contains(where: { $0["text"] != nil && paths.contains($0["file"] ?? "") }) else {
+                        throw aiError("未能读取所选工作区文件，请检查后重新发送。")
+                    }
+                }
                 stage = "正在检索公开资料…"
                 let web = try await SecretaryWeb.reference(question: input, mode: params.modes.web.rawValue, autoEnabled: prefs.autoWeb)
                 try Task.checkCancellation()
+                guard SecretaryFiles.root == workspace.root else { throw aiError("工作区已切换，请重新发送。") }
                 stage = "正在整理回答…"
-                let turn = SecretaryTurn(modes: params.modes, attachmentText: documents, webText: web.context, preferences: prefs)
-                let reply = try await invoiceChat(question: input, rows: context, rules: rules, history: history, turn: turn)
+                var turn = SecretaryTurn(modes: params.modes, attachmentText: documents, webText: web.context, preferences: prefs)
+                turn.operationContext = SecretaryOperations.context(question: input, modes: params.modes, book: managementBook)
+                var reply = try await invoiceChat(question: input, rows: context, rules: rules, history: history, turn: turn,
+                        summary: earlier, settings: settings) { value in
+                    guard requestID == request && generating == origin else { return }
+                    partialAnswer = value
+                    stage = "正在生成…"
+                }
                 try Task.checkCancellation()
                 guard requestID == request else { return }
-                let description = ([summary] + params.modes.labels).joined(separator: " · ")
-                append(InvoiceChatMessage(role:"user", text:input, files:names, context:description))
-                let response = InvoiceChatMessage(role:"assistant", text:reply.message + (web.warning.isEmpty ? "" : "\n\n" + web.warning),
+                if !web.warning.isEmpty { warnings.append(web.warning) }
+                if let op = reply.operation {
+                    do {
+                        guard SecretaryFiles.root == workspace.root else { throw aiError("工作区已切换。") }
+                        guard !op.kind.hasSuffix("Rule") || includeRules else { throw aiError("本次未引用报销规则，不能修改归档规则。") }
+                        reply.operation = try SecretaryOperations.bind(op, question: input, book: store.book, modes: params.modes)
+                    } catch {
+                        reply.operation = nil
+                        warnings.append("管理操作未执行：" + error.localizedDescription)
+                    }
+                }
+                let labels = [summary] + params.modeLabels + (earlier.isEmpty ? [] : [invoiceText("含早期对话节选")])
+                let fileOperation = reply.operation.map { !$0.kind.hasSuffix("Rule") && $0.kind != "setting" } ?? false
+                let usedWorkspace = !params.references.isEmpty || fileOperation || turn.operationContext.contains("工作区项目")
+                let userMessage = InvoiceChatMessage(role:"user", text:input, files:names,
+                    context:labels.joined(separator: " · "), usedWorkspace:usedWorkspace)
+                let response = InvoiceChatMessage(role:"assistant", text:([reply.message] + warnings).joined(separator: "\n\n"),
                     action:reply.action, invoiceIDs:context.map(\.id), proposals:reply.categories,
-                    snapshots:context.map(ChatInvoiceSnapshot.init), sources:web.sources, fileDraft:reply.file, memory:reply.memory)
-                append(response)
-                SecretaryNotifications.finished("小秘书已回复")
-                draft.files = []; draft.references = []; draft.modes = SecretaryModes()
+                    snapshots:context.map(ChatInvoiceSnapshot.init), sources:web.sources, fileDraft:reply.file, memory:reply.memory,
+                    operation:reply.operation, usedWorkspace:usedWorkspace)
+                append([userMessage, response], to: origin)
+                var next = ChatDraft()
+                next.scope = original.scope
+                setDraft(next, for: origin)
+                SecretaryNotifications.finished(invoiceText("小秘书已回复"))
+                InvoiceLog.record("chat.completed")
+                // Never edit another conversation's sheet, or auto-apply to a
+                // workspace switched while this question was being answered.
+                guard chatID == origin, sheet == nil, SecretaryFiles.root == workspace.root else { return }
                 do {
                     if !prefs.approveFile {
                         if let file = reply.file { try generate(file, message: response.id) }
@@ -624,15 +799,26 @@ struct InvoiceAssistantView: View {
                 } catch { self.error = error.localizedDescription }
             } catch {
                 if requestID == request {
-                    draft.question = params.question
-                    self.error = error is CancellationError ? "已停止。" : error.localizedDescription
+                    setDraft(original, for: origin, notice: error is CancellationError ? "已停止。" : error.localizedDescription)
+                    InvoiceLog.record(error is CancellationError ? "chat.cancelled" : "chat.failed", detail: String((error as NSError).code))
                 }
             }
         }
     }
+    private func setDraft(_ value: ChatDraft, for id: String, notice: String = "") {
+        if chatID == id { draft = value; error = notice }
+        else { unsent[id] = value.isEmpty ? nil : value; notices[id] = notice.isEmpty ? nil : notice }
+    }
+    private func clearRequest() {
+        task = nil; busy = false; generating = nil; pendingDraft = nil
+        pendingQuestion = ""; partialAnswer = ""; pendingFiles = []; stage = ""
+    }
     private func stop() {
-        requestID = UUID(); task?.cancel(); task = nil; busy = false
-        draft.question = pendingQuestion; pendingQuestion = ""; error = "已停止。"
+        guard let id = generating, let pendingDraft else { return }
+        requestID = UUID(); task?.cancel()
+        setDraft(pendingDraft, for: id, notice: "已停止，草稿已恢复。")
+        clearRequest()
+        InvoiceLog.record("chat.stopped")
     }
     private func prepareProposal(_ item: InvoiceChatMessage, automatic: Bool = false) {
         proposed = item.proposals ?? [:]
@@ -665,9 +851,7 @@ struct InvoiceAssistantView: View {
     }
     private func remember(_ text: String, message: String) throws {
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let next = memory.isEmpty ? line : memory + "\n" + line
-        guard !line.isEmpty, next.count <= 8000 else { throw aiError("记忆为空或已超过 8000 字，请在「记忆与指令」中整理。") }
-        if !memory.components(separatedBy: "\n").contains(line) { memory = next }
+        try SecretaryNotes.append(line)
         update(message) { $0.memory = nil; $0.text += "\n\n已更新长期记忆。" }
     }
     private func generate(_ file: SecretaryFileDraft, message: String) throws {
@@ -694,7 +878,7 @@ struct InvoiceAssistantView: View {
     private func exportTable() {
         guard !rows.isEmpty else { error = "请先选择发票。"; return }
         do {
-            let url = try SecretaryFiles.generate(try invoiceSpreadsheet(rows))
+            let url = try SecretaryFiles.generate(try invoiceWorkbook(rows))
             try attachOutput(url, to: nil)
         } catch { self.error = error.localizedDescription }
     }
@@ -704,8 +888,8 @@ struct InvoiceAssistantView: View {
     private func copy(_ chat: InvoiceConversation) {
         let lines = chat.messages.map { item in
             let sources = (item.sources ?? []).map { "[\($0.title)](\($0.url.absoluteString))" }.joined(separator: "\n")
-            return "## " + (item.role == "user" ? "你" : helperName) + "\n\n" + item.text + "\n" + sources + (item.output ?? "")
+            return "## " + (item.role == "user" ? speakerName : helperName) + "\n\n" + item.text + "\n" + sources + (item.output ?? "")
         }
-        pasteboard("# \(chat.title)\n\n" + lines.joined(separator: "\n\n"))
+        pasteboard("# \(chat.displayTitle)\n\n" + lines.joined(separator: "\n\n"))
     }
 }

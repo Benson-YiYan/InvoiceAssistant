@@ -6,10 +6,12 @@ import Security
 import UniformTypeIdentifiers
 import Vision
 
-let dataURL = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent("Library/Application Support/invoice-sorter")
+let invoiceLaunchCheck = ProcessInfo.processInfo.arguments.contains("--invoice-smoke-test")
+let dataURL = invoiceLaunchCheck
+    ? FileManager.default.temporaryDirectory.appendingPathComponent("InvoiceCheck-" + UUID().uuidString, isDirectory: true)
+    : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/invoice-sorter")
 
-struct Invoice: Codable, Identifiable {
+struct Invoice: Codable, Identifiable, Equatable {
     var id: String
     var fileName: String
     var filePath: String = ""
@@ -52,20 +54,46 @@ struct UpdateManifest: Decodable {
 let settingsURL = dataURL.appendingPathComponent("settings.json")
 let keychainService = "com.benson.invoiceassistant"
 
-func keychainRead() -> String {
-    let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService, kSecAttrAccount as String: "api-key", kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
-    var item: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return "" }
-    return String(data: data, encoding: .utf8) ?? ""
+protocol InvoiceAPIKeyStorage {
+    func read(account: String) throws -> String?
+    func write(_ value: String, account: String) throws
+    func remove(account: String) throws
 }
-func keychainWrite(_ secret: String) {
-    let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService, kSecAttrAccount as String: "api-key"]
-    SecItemDelete(query as CFDictionary)
-    guard !secret.isEmpty else { return }
-    var item = query
-    item[kSecValueData as String] = Data(secret.utf8)
-    item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-    SecItemAdd(item as CFDictionary, nil)
+
+struct InvoiceKeychain: InvoiceAPIKeyStorage {
+    private func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService, kSecAttrAccount as String: account]
+    }
+    func read(account: String) throws -> String? {
+        var request = query(account)
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data, let value = String(data: data, encoding: .utf8) else {
+            throw aiError("无法读取密钥，请检查钥匙串。")
+        }
+        return value
+    }
+    func write(_ value: String, account: String) throws {
+        let request = query(account)
+        let data = Data(value.utf8)
+        // Never delete before writing: a cancelled authorization or failed
+        // update must leave the previous value intact.
+        var status = SecItemUpdate(request as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var item = request
+            item[kSecValueData as String] = data
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            status = SecItemAdd(item as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw aiError("无法保存密钥，请检查钥匙串。") }
+    }
+    func remove(account: String) throws {
+        let status = SecItemDelete(query(account) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw aiError("无法清除密钥，请检查钥匙串。") }
+    }
 }
 
 import SwiftUI
@@ -93,6 +121,10 @@ struct Ledger: Codable {
  var rules="广州市内餐饮按业务推广费初分，异地餐饮和住宿按差旅费初分。混合票按明细条目多数分类，用途不明时待分类。"
  var hashes=[String:String]()
  var schemaVersion=2
+ // Optional to keep previously saved v2 ledgers readable.
+ var archiveRules: [InvoiceArchiveRule]?
+ var inbox: InvoiceInbox?
+ var removedHashes: Set<String>?
 }
 func duplicate(_ r:Invoice,_ rows:[Invoice])->Bool {
  rows.contains { $0.id != r.id && ((!r.invoiceNo.isEmpty && $0.invoiceNo == r.invoiceNo) || (!r.filePath.isEmpty && $0.filePath == r.filePath)) }
@@ -101,15 +133,22 @@ func duplicate(_ r:Invoice,_ rows:[Invoice])->Bool {
  @Published var book=Ledger()
  @Published var note=""
  @Published var busy=false
- let url=dataURL.appendingPathComponent("workspace-v2.json")
+ @Published var scanRunning = false
+ @Published var scanStatus = ""
+ @Published var workbenchIssues: [WorkbenchIssue] = []
+ @Published var batchProgress: WorkbenchProgress?
+ var watchTask: Task<Void, Never>?
+ var batchTask: Task<Void, Never>?
+ let url: URL
  var blocked=false
- init(){
+ init(directory: URL = dataURL, startMonitoring: Bool = true){
+ url=directory.appendingPathComponent("workspace-v2.json")
  do{
  let decoder=JSONDecoder()
  if FileManager.default.fileExists(atPath:url.path){ book=try decoder.decode(Ledger.self,from:Data(contentsOf:url)) }
  else{
  for name in ["records","folders"]{
- let u=dataURL.appendingPathComponent(name+".json")
+ let u=directory.appendingPathComponent(name+".json")
  guard FileManager.default.fileExists(atPath:u.path) else {continue}
  let d=try Data(contentsOf:u)
  if name=="records"{book.rows=try decoder.decode([Invoice].self,from:d)}
@@ -121,7 +160,9 @@ func duplicate(_ r:Invoice,_ rows:[Invoice])->Bool {
  note="已读取旧版记录 \(book.rows.count) 笔，旧数据保持不变。"
  }
  }catch{blocked=true;note="读取失败，已暂停保存。"+error.localizedDescription}
+ if startMonitoring && !blocked { scheduleInboxChecks() }
  }
+ deinit { watchTask?.cancel(); batchTask?.cancel() }
  func normalizeFolders(){
  let standardIDs=Set(standardCategoryFolders.map(\.0))
  let atRoot=book.folders.filter{$0.parentId=="root" && !standardIDs.contains($0.id) && $0.id != legacyArchiveFolderID}
@@ -149,33 +190,20 @@ func duplicate(_ r:Invoice,_ rows:[Invoice])->Bool {
  }
  return current
  }
+ func persist(_ ledger: Ledger) throws {
+ guard !blocked else{ throw SecretaryFileError("账本未成功载入，请先检查本机数据。") }
+ try FileManager.default.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true)
+ try JSONEncoder().encode(ledger).write(to:url,options:.atomic)
+ }
  func save(){
- guard !blocked else{return}
- do{try FileManager.default.createDirectory(at:dataURL,withIntermediateDirectories:true)
- try JSONEncoder().encode(book).write(to:url,options:.atomic)
- }catch{note="保存失败："+error.localizedDescription}
+ do{try persist(book)}catch{note="保存失败："+error.localizedDescription}
+ }
+ func commitLedger(_ next: Ledger) throws {
+ try persist(next)
+ book = next
  }
  func scope(_ ids:Set<String>)->Set<String>{
  var set=ids
  while true {let n=set.count;for f in book.folders where set.contains(f.parentId){set.insert(f.id)};if set.count==n{return set}}
- }
- func ingest(_ urls:[URL],folder:String) async {
- busy=true;defer{busy=false}
- var skipped=0,errors=[String]()
- for (index,u) in urls.enumerated(){
- note="正在识别 \(index+1) / \(urls.count) · "+u.lastPathComponent
- do{
- var (r,h)=try await Task.detached(priority:.userInitiated){ () throws -> (Invoice,String) in
- let hash=Data(SHA256.hash(data:try Data(contentsOf:u,options:.mappedIfSafe))).base64EncodedString()
- var row=try extractInvoice(u);row.folderId=folder
- return(row,hash)
- }.value
- r.folderId=categoryFolder(r.category,current:folder)
- if book.hashes.values.contains(h) || duplicate(r,book.rows){skipped+=1;continue}
- book.rows.append(r);book.hashes[r.id]=h;save()
- }catch{errors.append(u.lastPathComponent+" "+error.localizedDescription)}
- }
- note="新增 \(urls.count-skipped-errors.count) 笔，跳过重复 \(skipped) 笔。"+errors.joined(separator:"；")
- if urls.count > skipped + errors.count { SecretaryNotifications.finished("发票导入完成") }
  }
 }

@@ -1,6 +1,42 @@
 import SwiftUI
 import Darwin
 
+enum SecretaryWorkspacePolicy {
+    /// An explicit refusal is also applied to the historical context. Attaching
+    /// an unrelated document by itself is not a request to search the workspace.
+    static func effective(_ mode: SecretaryMode, question: String) -> SecretaryMode {
+        let negative = #"(?:不要|禁止|不用|不准|别|无需|不许|不得|避免|不想|不再|不从|不读|不查|不看|不引用|不使用|不访问)[^。；，\n]{0,14}工作区|工作区[^。；，\n]{0,8}(?:不要|禁止|不用|别|无需|不得|不许|不引用|不读取|不使用)"#
+        let translated = #"\b(?:don['’]t|do not|never|avoid|without|no|sin|nunca|evita)\b[^.,;!?\n]{0,50}\b(?:workspace|espacio de trabajo)\b"#
+        let refused = [negative, translated].contains { question.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
+        return refused ? .forbid : mode
+    }
+
+    static func shouldSearch(question: String, mode: SecretaryMode, enabled: Bool,
+                             hasReferences: Bool, hasAttachments: Bool) -> Bool {
+        let effective = effective(mode, question: question)
+        guard effective != .forbid, !hasReferences else { return false }
+        if effective == .require { return true }
+        let management = #"新建|创建|移动|重命名|删除|移除|清空|移到|拷贝|复制|另存|写入|保存|改名|编辑|替换|导出到|\b(?:create|move|rename|delete|remove|copy|save|edit|replace|crear?|mover?|mueve|renombra\w*|elimina\w*|borra\w*|copia\w*|guarda\w*|edita\w*)\b"#
+        if question.range(of: management, options: [.regularExpression, .caseInsensitive]) != nil { return false }
+        let request = #"(?:查找|找出|查询|搜索|查阅|参考|引用|阅读|读取|查看|看看|根据|按照|结合|对照|用|查|找|从|看)[^。；，\n]{0,14}工作区|工作区[^。；，\n]{0,18}(?:找|查|看|读|参考|引用|核对|分析|总结|概括|提取|里的|中的)"#
+        let translated = #"\b(?:search|find|read|refer|review|check|use|from|in|consulta\w*|busca\w*|revisa\w*|lee|leer|usa\w*|del|en)\b[^,;!?\n]{0,64}\b(?:workspace|espacio de trabajo)\b"#
+        return [request, translated].contains { question.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil } || (enabled && !hasAttachments)
+    }
+
+    static func references(in directory: SecretaryDirectory, question: String, slots: Int) async throws -> [URL] {
+        guard slots > 0 else { return [] }
+        let job = Task.detached(priority: .userInitiated) {
+            let index = try SecretaryWorkspaceIndex.load(directory, question: question, automatic: true)
+            let search = SecretaryWorkspaceIndex.Query(question)
+            let matches = search.strongMatches(index.items)
+            let ids = SecretaryWorkspaceIndex.choose(matches, limit: min(3, slots))
+            guard !ids.isEmpty else { return [URL]() }
+            return try index.selectedURLs(ids)
+        }
+        return try await withTaskCancellationHandler(operation: { try await job.value }, onCancel: { job.cancel() })
+    }
+}
+
 /// A short-lived, local index. Paths always come from SecretaryDirectory, never from the question.
 struct SecretaryWorkspaceIndex {
     static let sampleCount = 8
@@ -38,7 +74,7 @@ struct SecretaryWorkspaceIndex {
         return Item(id: path, size: size, modified: values.contentModificationDate)
     }
 
-    static func load(_ directory: SecretaryDirectory, question: String) throws -> Self {
+    static func load(_ directory: SecretaryDirectory, question: String, automatic: Bool = false) throws -> Self {
         var result = Self(directory: directory)
         guard FileManager.default.fileExists(atPath: directory.root.path) else { return result }
         guard local(directory.root) else { throw SecretaryFileError("请把工作区放在本机，并确保文件已下载。") }
@@ -54,7 +90,7 @@ struct SecretaryWorkspaceIndex {
                 guard scanned < 1_500, result.items.count < 500 else { result.limited = true; break }
                 scanned += 1
                 if url.hasDirectoryPath { folders.append(url) }
-                else if let file = item(url, in: directory) { result.items.append(file) }
+                else if let file = item(url, in: directory), !automatic || Query.safeForAutomaticUse(file) { result.items.append(file) }
                 else { result.skipped += 1 }
             }
             if result.limited { break }
@@ -120,7 +156,7 @@ struct SecretaryWorkspaceIndex {
             let query = String(question.prefix(512)).lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             text = query
             // Adjacent Chinese characters let a filename like “差旅标准” match a full question.
-            let clean = query.replacingOccurrences(of: "工作区|小秘书|请帮我|帮我|请问|查找|找到|搜索|引用|一下|文件|资料|关于|里面|根据",
+            let clean = query.replacingOccurrences(of: #"工作区|小秘书|请帮我|帮我|请问|查找|找到|搜索|引用|一下|文件|资料|关于|里面|根据|\b(?:workspace|espacio de trabajo|please|the|this|my|these|from|find|use|your|read|list|search|files?|documents?|refer|consulta|busca|revisa|leer|lee|usa|archivos?|documentos?|mis|por favor|del|las|los|una|con|para)\b"#,
                                                    with: " ", options: .regularExpression)
             var terms = [String]()
             for token in clean.matches(of: #/[\p{Han}]+|[a-z0-9]+(?:\.[0-9]+)*|\p{L}+/#) {
@@ -136,6 +172,40 @@ struct SecretaryWorkspaceIndex {
         }
 
         var isEmpty: Bool { text.isEmpty || words.isEmpty }
+        static func safeForAutomaticUse(_ file: Item) -> Bool {
+            let path = file.id.lowercased()
+            let privateNames = #"(?:^|/)(?:\.|agent\.md$|memory\.md$)|密码|密钥|凭据|口令|password|credential|api[-_ ]?key|access[-_ ]?token|secret"#
+            return path.range(of: privateNames, options: .regularExpression) == nil
+        }
+
+        func strongMatches(_ files: [Item]) -> [Item] {
+            let ranked = rank(files.filter(Self.safeForAutomaticUse))
+            let namedPaths = ranked.filter { !$0.folder.isEmpty && text.contains($0.id.lowercased()) }
+            if !namedPaths.isEmpty { return namedPaths }
+            let named = ranked.filter { text.contains($0.name.lowercased()) }
+            if !named.isEmpty {
+                // Don't choose between same-named documents in different folders.
+                return Dictionary(grouping: named, by: { $0.name.lowercased() }).values.contains(where: { $0.count > 1 }) ? [] : named
+            }
+            let generic: Set<String> = ["工作", "报销", "发票", "费用", "表格", "文档", "明细", "文件", "内容", "合计", "总额", "金额",
+                                        "整理", "分类", "生成", "核对", "汇总", "资料", "回答", "读取", "查看", "查询", "总结", "对照",
+                                        "参考", "帮忙", "标准", "清单", "规则", "要求", "使用", "问题", "这个", "需要", "哪些", "现在"]
+            let significant = words.filter { term in
+                !generic.contains(term) && term.count >= 2 && !term.allSatisfy(\.isNumber) &&
+                    !SecretaryFiles.inputFormats.contains(term)
+            }
+            guard !significant.isEmpty else { return [] }
+            return ranked.filter { file in
+                let title = (file.name as NSString).deletingPathExtension.lowercased()
+                if title.count >= 3 && text.contains(title) { return true }
+                let hits = significant.filter { title.contains($0) }
+                if hits.contains(where: { $0.count >= 3 }) || hits.count >= 2 { return true }
+                let excerpt = file.excerpt.lowercased()
+                return significant.contains { $0.count >= 4 && excerpt.contains($0) } ||
+                    significant.filter { excerpt.contains($0) }.count >= 3
+            }
+        }
+
         func rank(_ files: [Item], includeOthers: Bool = false) -> [Item] {
             var matches = [(file: Item, score: Int)]()
             for file in files {
@@ -201,8 +271,8 @@ struct SecretaryWorkspaceSearch: View {
                 ProgressView("正在查找本机资料…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if results.isEmpty {
                 let empty = index?.items.isEmpty != false
-                ContentUnavailableView(index == nil ? "无法读取工作区" : (empty ? "工作区没有可引用的文件" : "没有匹配的资料"),
-                    systemImage: "doc.text.magnifyingglass", description: Text(empty ? "请先在工作区导入本机文件，或刷新重试。" : "可以换个关键词，或清除搜索查看全部文件。"))
+                ContentUnavailableView(invoiceText(index == nil ? "无法读取工作区" : (empty ? "工作区没有可引用的文件" : "没有匹配的资料")),
+                    systemImage: "doc.text.magnifyingglass", description: Text(invoiceText(empty ? "请先在工作区导入本机文件，或刷新重试。" : "可以换个关键词，或清除搜索查看全部文件。")))
             } else {
                 HSplitView {
                     matches.frame(minWidth: 280, idealWidth: 350)
@@ -210,16 +280,16 @@ struct SecretaryWorkspaceSearch: View {
                 }
             }
             if let index {
-                Text("匹配文件名、目录和最多 8 份文本的开头。" + (index.limited ? "已达检索上限，请在工作区手动选取其他文件。" : "") +
-                     (index.skipped > 0 ? "已跳过 \(index.skipped) 个不可用或不支持的项目。" : ""))
+                Text(invoiceText("匹配文件名、目录和最多 8 份文本的开头。") + (index.limited ? " " + invoiceText("已达检索上限，请在工作区手动选取其他文件。") : "") +
+                     (index.skipped > 0 ? " " + String(format: invoiceText("已跳过 %ld 个不可用或不支持的项目。"), index.skipped) : ""))
                     .font(.callout).foregroundStyle(.secondary)
             }
-            if !error.isEmpty { Text(error).foregroundStyle(.red).lineLimit(3).textSelection(.enabled) }
+            if !error.isEmpty { Text(invoiceText(error)).foregroundStyle(.red).lineLimit(3).textSelection(.enabled) }
             HStack {
-                Text("已勾选 \(selected.count) 份 · 最多 10 份，合计 50 MB").foregroundStyle(.secondary)
+                Text(String(format: invoiceText("已勾选 %ld 份 · 最多 10 份，合计 50 MB"), selected.count)).foregroundStyle(.secondary)
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("选用 \(selected.count) 份") { confirm() }.buttonStyle(.borderedProminent)
+                Button(String(format: invoiceText("选用 %ld 份"), selected.count)) { confirm() }.buttonStyle(.borderedProminent)
                     .disabled(loading || selected.isEmpty)
             }
         }
@@ -233,18 +303,18 @@ struct SecretaryWorkspaceSearch: View {
     private var matches: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("\(results.count) 份资料").font(.headline)
+                Text(String(format: invoiceText("%ld 份资料"), results.count)).font(.headline)
                 Spacer()
                 let all = SecretaryWorkspaceIndex.choose(results)
-                Button(all.count == results.count ? "全选" : "选前 \(all.count) 份") { selected = all; error = "" }
+                Button(all.count == results.count ? invoiceText("全选") : String(format: invoiceText("选前 %ld 份"), all.count)) { selected = all; error = "" }
                 Button("全部移除") { selected.removeAll(); error = "" }.disabled(selected.isEmpty)
             }
             List(results, selection: $focused) { item in
                 HStack(spacing: 8) {
-                    Toggle("引用 " + item.name, isOn: check(item)).toggleStyle(.checkbox).labelsHidden()
+                    Toggle(invoiceText("引用") + " " + item.name, isOn: check(item)).toggleStyle(.checkbox).labelsHidden()
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.name).font(.headline).lineLimit(1).truncationMode(.middle)
-                        Text(item.folder.isEmpty ? "工作区" : "工作区 / " + item.folder).font(.callout).foregroundStyle(.secondary)
+                        Text(invoiceText("工作区") + (item.folder.isEmpty ? "" : " / " + item.folder)).font(.callout).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                     }
                     Spacer()
@@ -267,7 +337,7 @@ struct SecretaryWorkspaceSearch: View {
                 }
                 Divider()
                 ScrollView {
-                    let sample = item.excerpt.isEmpty ? "点“读取文字预览”查看文件内容。" : String(item.excerpt.prefix(4_000))
+                    let sample = item.excerpt.isEmpty ? invoiceText("点“读取文字预览”查看文件内容。") : String(item.excerpt.prefix(4_000))
                     Text(verbatim: preview.isEmpty ? sample : preview)
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }

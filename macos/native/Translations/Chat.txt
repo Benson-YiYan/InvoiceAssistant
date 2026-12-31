@@ -1,0 +1,149 @@
+对话|Chats|Chats|Chats 对话
+对话列表|Chat list|Lista de chats
+显示或隐藏对话列表|Show or hide chats|Mostrar u ocultar los chats
+新对话|New chat|Nuevo chat|新 Chat
+新建对话|Start a new chat|Iniciar un chat|新建 Chat
+刷新对话|Refresh chats|Actualizar chats
+搜索对话|Search chats|Buscar en los chats
+复制对话为 Markdown|Copy chat as Markdown|Copiar chat como Markdown
+删除对话|Delete chat|Eliminar chat
+删除这段对话？|Delete this chat?|¿Eliminar este chat?
+保留发票和已生成的工作区文件。|Invoices and files in your workspace will be kept.|Se conservarán las facturas y los archivos del espacio de trabajo.
+重命名对话|Rename chat|Cambiar el nombre del chat
+对话名称|Chat name|Nombre del chat
+正在生成|Generating|Generando
+有新提示|New notice|Nuevo aviso
+有草稿|Draft|Borrador
+含待补金额|Some amounts are missing|Faltan algunos importes
+指定发票|Selected invoices|Facturas elegidas
+%ld 张发票|Invoices: %ld|Facturas: %ld
+支付证明单|Payment voucher|Comprobante de pago
+粘贴排版|Invoice layout|Hoja de facturas
+分类 %ld 张|Categorize: %ld|Clasificar: %ld
+不会执行：%@。对话内容仍会保留。|The following will not run: %@. The conversation will be kept.|No se ejecutará lo siguiente: %@. Se conservará la conversación.
+支付证明单 PDF|Payment voucher PDF|Comprobante de pago en PDF
+发票粘贴排版 PDF|Invoice layout PDF|Hoja de facturas en PDF
+发票明细 Excel|Invoice details in Excel|Detalle de facturas en Excel
+自定义文件…|Custom file…|Archivo personalizado…
+今天想先处理哪些发票？|Which invoices should we look at first?|¿Qué facturas revisamos primero?
+在下方点「+」可以选票、添加附件，或指定我联网查资料。|Use + below to select invoices, attach files, or request a web search.|Usa + para elegir facturas, adjuntar archivos o pedir una búsqueda web.
+按报销规则分类，列出需要我确认的票据|Apply my reimbursement rules and list invoices that need my review|Clasifica las facturas según las reglas de reembolso e indica cuáles debo revisar
+核对金额，检查重复票和缺失的原件|Check amounts, duplicates and missing originals|Revisa los importes, los duplicados y los originales que faltan
+按费用类别汇总，生成一份 Excel 明细表|Summarize expenses by category and create an Excel workbook|Resume los gastos por categoría y crea un libro de Excel
+复制消息|Copy message|Copiar mensaje
+复制代码|Copy code|Copiar código
+代码|Code|Código
+忽略这条回复的待确认操作|Dismiss pending actions for this reply|Descartar las acciones pendientes de esta respuesta
+忽略这条回复的待确认操作？|Dismiss pending actions for this reply?|¿Descartar las acciones pendientes de esta respuesta?
+忽略|Dismiss|Descartar
+查看记忆建议|Review suggested memory|Revisar la memoria sugerida
+预览并生成|Preview and create|Ver y crear
+文件已移动或工作区已切换|File moved or workspace changed|El archivo se movió o el espacio cambió
+生成支付证明单 PDF|Create payment voucher PDF|Crear comprobante de pago en PDF
+生成发票粘贴排版 PDF|Create invoice layout PDF|Crear hoja de facturas en PDF
+打开逐笔核对|Review one by one|Revisar una por una
+查看分类建议|Review suggested categories|Revisar categorías sugeridas
+查看待确认操作|Review pending actions|Revisar acciones pendientes
+联网来源|Web sources|Fuentes web
+加载更早的消息|Load earlier messages|Ver mensajes anteriores
+另一段对话正在生成，当前可编辑草稿。|Another chat is generating a reply. You can edit this draft.|Otro chat está generando una respuesta. Puedes editar este borrador.
+查看回复|View reply|Ver respuesta
+停止生成|Stop generating|Detener generación
+清除指定|Clear options|Restablecer opciones
+移除附件|Remove attachment|Quitar adjunto
+问%@，或将文件拖到这里|Ask %@ or drop files here|Pregunta a %@ o arrastra archivos aquí
+输入发票相关问题|Ask a question about invoices|Pregunta sobre tus facturas
+上传附件|Attach files|Adjuntar archivos|添加 Files
+Enter 发送 · ⇧↩ 换行|Enter to send · ⇧↩ for a new line|Enter para enviar · ⇧↩ para nueva línea
+⌘↩ 发送|⌘↩ to send|⌘↩ para enviar
+停止|Stop|Detener
+发送|Send|Enviar
+选择工作区文件…|Choose workspace files…|Elegir archivos del espacio de trabajo…
+按问题查找工作区文件…|Find files related to this question…|Buscar archivos relacionados con la pregunta…
+联网搜索|Web search|Búsqueda web
+引用工作区|Reference workspace|Consultar el espacio de trabajo
+更新记忆|Update memory|Actualizar memoria
+记忆与指令…|Memory and instructions…|Memoria e instrucciones…
+对话选项|Chat options|Opciones de chat
+未指定|Auto|Automático
+必须|Required|Obligatorio
+禁止|Never|Prohibido
+确认分类建议|Confirm categories|Confirmar categorías
+将更新勾选的 %ld 张发票。标准分类目录中的发票随类别移动，自建批次保留原位置。|Invoices to update: %ld. Invoices in standard folders will move with their category. Custom batches will stay in place.|Facturas por actualizar: %ld. En las carpetas estándar se moverán según la categoría. Los lotes personalizados permanecerán en su lugar.
+应用分类|Apply categories|Aplicar categorías
+请阅读所附文件，概括内容并标出与发票有关的信息。|Summarize the attached files and highlight information related to invoices.|Resume los archivos adjuntos y destaca los datos relacionados con las facturas.
+本次未引用报销规则，不能修改归档规则。|The rules were excluded from this request and cannot be edited.|Las reglas se excluyeron de esta solicitud y no se pueden modificar.
+已禁止引用工作区，请先修改「+」中的指定。|Workspace references are disabled. Change the option under + first.|El espacio de trabajo está desactivado. Cambia la opción en +.
+每次最多添加 10 个文件。|Attach up to 10 files at a time.|Puedes adjuntar hasta 10 archivos a la vez.
+这条消息太长，请分成几次发送。|This message is too long. Please split it into smaller messages.|El mensaje es demasiado largo. Divídelo en varios mensajes.
+本次最多引用 200 张发票，请用「+」选择发票范围。|Use + to narrow the selection to 200 invoices or fewer.|Usa + para limitar la selección a 200 facturas o menos.
+工作区文件已移动或保存位置有变化，请重新选择。|Workspace files have moved. Select them again.|Los archivos se movieron. Vuelve a seleccionarlos.
+本次禁止引用工作区，请移除工作区文件。|Workspace references are off for this message. Remove the workspace files.|Se desactivó la consulta del espacio para este mensaje. Quita esos archivos.
+消息与「必须引用工作区」冲突，请先调整指定。|The message conflicts with the required workspace setting. Please change it first.|El mensaje contradice la consulta obligatoria del espacio. Ajusta la opción primero.
+没有找到明确匹配的工作区资料，请手动选取要引用的文件。|No clear match in the workspace. Choose the files manually.|No hay coincidencias claras. Elige los archivos manualmente.
+工作区已切换，请重新发送。|The workspace changed. Please send again.|El espacio de trabajo cambió. Vuelve a enviar el mensaje.
+未能读取所选工作区文件，请检查后重新发送。|The selected workspace files could not be read. Check them and try again.|No se pudieron leer los archivos elegidos. Revísalos y vuelve a intentarlo.
+请先选择发票。|Choose invoices first.|Elige las facturas primero.
+正在查找相关工作区文件…|Looking for related workspace files…|Buscando archivos relacionados…
+正在读取附件和工作区文件…|Reading attachments and workspace files…|Leyendo adjuntos y archivos del espacio de trabajo…
+正在检索公开资料…|Checking public sources…|Consultando fuentes públicas…
+正在整理回答…|Preparing a reply…|Preparando la respuesta…
+正在生成…|Generating…|Generando…
+已停止，草稿已恢复。|Stopped. Your draft was restored.|Se detuvo la respuesta y se recuperó el borrador.
+小秘书已回复|Your assistant replied|Tu asistente ha respondido
+含早期对话节选|Includes earlier excerpts|Incluye extractos anteriores
+查找工作区资料|Find workspace files|Buscar archivos en el espacio de trabajo
+只在本机查找。勾选后点“选用”加入输入框，发送消息时才交给 AI。|Search runs on this Mac. Select files to attach them. The AI receives them only when you send.|La búsqueda es local. Elige los archivos que quieras adjuntar. La IA solo los recibirá al enviar el mensaje.
+输入问题或关键词，留空浏览全部|Enter a question or keywords, or leave blank to see all files|Escribe una pregunta o palabras clave. Deja el campo vacío para ver todo.
+清除搜索|Clear search|Borrar búsqueda
+正在查找本机资料…|Searching on this Mac…|Buscando en este Mac…
+无法读取工作区|Cannot read workspace|No se puede leer el espacio de trabajo
+工作区没有可引用的文件|No workspace files to reference|No hay archivos para consultar
+没有匹配的资料|No matching files|No hay archivos que coincidan
+请先在工作区导入本机文件，或刷新重试。|Import local files into the workspace or refresh to try again.|Importa archivos locales o actualiza la lista e inténtalo de nuevo.
+可以换个关键词，或清除搜索查看全部文件。|Try a different keyword or clear the search to see all files.|Prueba otra palabra clave o borra la búsqueda para ver todos los archivos.
+匹配文件名、目录和最多 8 份文本的开头。|Searches names, folders and the start of up to 8 text files.|Busca en nombres, carpetas y el inicio de hasta 8 archivos de texto.
+已达检索上限，请在工作区手动选取其他文件。|Search limit reached. Select other files in the workspace.|Límite alcanzado. Elige otros archivos en el espacio de trabajo.
+已跳过 %ld 个不可用或不支持的项目。|Unavailable or unsupported items skipped: %ld.|Elementos no disponibles o incompatibles omitidos: %ld.
+已勾选 %ld 份 · 最多 10 份，合计 50 MB|Selected: %ld · Up to 10 files, 50 MB total|Selección: %ld · Hasta 10 archivos, 50 MB en total
+选用 %ld 份|Use selected (%ld)|Usar selección (%ld)
+%ld 份资料|Files: %ld|Archivos: %ld
+选前 %ld 份|First %ld|Primeros %ld
+引用|Reference|Consultar
+点“读取文字预览”查看文件内容。|Click Preview text to see the file contents.|Pulsa Ver el texto para consultar el contenido.
+已达到数量或大小限制，请先移除部分文件。|File count or size limit reached. Remove some files first.|Alcanzaste el límite de archivos o de tamaño. Quita algunos archivos.
+工作区位置已更改，请刷新后再选择。|The workspace moved. Refresh before choosing files.|El espacio se movió. Actualiza la lista antes de elegir archivos.
+全部移除|Remove all|Quitar todo
+读取文字预览|Preview text|Ver el texto
+选择文件查看位置和内容。|Select a file to see its location and contents.|Elige un archivo para ver su ubicación y contenido.
+小秘书会使用这里选择的 AI 服务。发送聊天或确认复核时，会将当前范围的发票信息交给该服务。|The selected AI service receives details of the invoices in scope when you send a message or confirm a review.|Al enviar un mensaje o confirmar una revisión, el servicio de IA elegido recibe los datos de las facturas incluidas.
+AI 服务|AI service|Servicio de IA
+兼容 OpenAI 的 API|OpenAI-compatible API|API compatible con OpenAI
+基础地址，例如 https://api.example.com/v1|Base URL, e.g. https://api.example.com/v1|URL base, por ejemplo https://api.example.com/v1
+模型名称|Model name|Nombre del modelo
+API 密钥（留空保留同一地址的密钥）|API key (leave blank to keep the key for this URL)|Clave de API (deja en blanco para conservar la de esta URL)
+清除密钥|Clear key|Borrar clave
+清除|Clear|Borrar
+浏览…|Browse…|Examinar…
+请填写 HTTPS 基础地址。本机服务允许 HTTP。|Enter an HTTPS base URL. HTTP is only allowed for a local service.|Introduce una URL base HTTPS. Solo se permite HTTP para servicios locales.
+API 地址无效。|Invalid API URL.|La URL de la API no es válida.
+请填写模型名称。|Enter a model name.|Introduce el nombre del modelo.
+无法保存密钥，请检查钥匙串。|The key could not be saved. Check Keychain.|No se pudo guardar la clave. Revisa el Llavero.
+无法读取密钥，请检查钥匙串。|Cannot read the key. Check Keychain.|No se pudo leer la clave. Revisa el Llavero.
+无法清除密钥，请检查钥匙串。|The key could not be cleared. Check Keychain.|No se pudo borrar la clave. Revisa el Llavero.
+密钥格式不正确，请检查空格或换行。|Invalid key. Check for spaces or line breaks.|Clave no válida. Comprueba si hay espacios o saltos de línea.
+每个 API 地址的密钥分别保存在系统钥匙串。切回已保存的地址时，密钥留空即可。|Keychain saves a separate key for each API URL. Leave this blank when switching back to a saved URL.|El Llavero guarda una clave por URL de API. Al volver a una URL guardada, deja el campo vacío.
+codex 路径，留空自动查找|Path to codex (leave blank to detect)|Ruta de codex (en blanco para detectar)
+dsh 路径，留空自动查找|Path to dsh (leave blank to detect)|Ruta de dsh (en blanco para detectar)
+检测安装|Check installation|Comprobar instalación
+已找到启动器。|Launcher found.|Se encontró el ejecutable.
+保存设置|Save settings|Guardar ajustes
+测试连接|Test connection|Probar conexión
+正在用测试文字检查连接…|Testing the connection with a sample message…|Probando la conexión con un mensaje de ejemplo…
+服务未返回文字。|The service returned no text.|El servicio no devolvió texto.
+连接成功。|Connection successful.|Conexión correcta.
+放弃更改|Discard changes|Descartar cambios
+尚未保存|Unsaved|Sin guardar
+清除当前地址保存在钥匙串中的密钥？|Remove this URL’s key from Keychain?|¿Eliminar del Llavero la clave de esta URL?
+已清除密钥。|Key cleared.|Clave eliminada.
+已保存。|Saved.|Guardado.

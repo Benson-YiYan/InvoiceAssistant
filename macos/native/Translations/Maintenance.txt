@@ -1,0 +1,175 @@
+手工登记|Add Manually|Añadir manualmente|手工 Add
+复核发票|Review Invoice|Revisar factura|Review 发票
+销售方|Seller|Vendedor
+开票日期|Invoice date|Fecha de emisión
+金额（元）|Amount (CNY)|Importe (CNY)
+发票号码|Invoice number|Número de factura
+费用类别|Expense category|Categoría de gasto
+摘要|Summary|Resumen
+查看识别文字|View recognized text|Ver texto reconocido|看一下 OCR 文字
+上次检查|Last checked|Última comprobación
+自动检查更新|Automatically check for updates|Buscar actualizaciones automáticamente|自动 Check 更新
+每小时检查一次 GitHub 正式版。仅在你点击后下载，安装前会再次确认。|Checks GitHub for stable releases every hour. Downloads start only when you click, and installation requires confirmation.|Busca versiones estables en GitHub cada hora. La descarga solo comienza al hacer clic y se requiere confirmación antes de instalar.
+可用更新|Update available|Actualización disponible|有新 Update
+更新内容|Release notes|Notas de la versión|更新 Notes
+此版本没有提供更新说明。|No release notes were provided.|No hay notas para esta versión.
+安装并重新打开发票小秘书？|Install and reopen Invoice Assistant?|¿Instalar y volver a abrir el Asistente de facturas?
+稍后安装|Install Later|Instalar después|稍后 Install
+打开安装器并退出|Open Installer and Quit|Abrir el instalador y salir
+请先保存正在编辑的内容。应用将退出，请在 macOS 安装器中完成授权。安装成功后将自动重新打开；如果取消安装，可手动打开原版。|Save your work first. The app will quit. Authorize the update in macOS Installer. The new version will reopen automatically. If you cancel, reopen the previous version manually.|Guarda los cambios primero. La app se cerrará. Autoriza la actualización en el instalador de macOS. La nueva versión se abrirá automáticamente. Si cancelas, vuelve a abrir la versión anterior manualmente.
+取消下载|Cancel Download|Cancelar descarga|取消 Download
+安装并重新打开|Install and Reopen|Instalar y volver a abrir|Install 并重开
+继续下载|Resume Download|Reanudar descarga|继续 Download
+重试下载|Retry Download|Reintentar descarga
+下载更新|Download Update|Descargar actualización|下载 Update
+重新下载|Download Again|Volver a descargar
+开发版|Development build|Versión de desarrollo
+从 GitHub 正式发布版本中查找 Apple 芯片安装包。|Look for stable Apple silicon packages on GitHub.|Busca paquetes estables para chips de Apple en GitHub.
+正在检查 Mac 版更新…|Checking for Mac updates…|Buscando actualizaciones para Mac…
+发现新版本。|A new version is available.|Hay una nueva versión disponible.
+安装包已校验，可随时安装。|Package verified. Install whenever you are ready.|Paquete verificado. Puedes instalarlo cuando quieras.
+当前已是最新的 Mac 正式版。|You have the latest stable Mac release.|Ya tienes la última versión estable para Mac.
+正在下载安装包…|Downloading the installer…|Descargando el instalador…
+正在继续下载…|Resuming download…|Reanudando descarga…
+下载已取消，可重新下载。|Download canceled. You can start again.|Descarga cancelada. Puedes volver a empezar.
+下载已暂停。可在本次运行期间继续下载。|Download paused. You can resume before quitting the app.|Descarga pausada. Puedes reanudarla antes de salir de la app.
+正在校验安装包…|Verifying the installer…|Verificando el instalador…
+安装包已通过 SHA-256 校验。可以现在安装，也可稍后回到这里安装。|SHA-256 check passed. Install now or return here later.|Verificación SHA-256 correcta. Instala ahora o vuelve aquí más tarde.
+已保留安装包。准备好后，回到「检查更新」点「安装并重新打开」。|Installer saved. Return to Check for Updates and select Install and Reopen when ready.|Se guardó el instalador. Cuando quieras, vuelve a Buscar actualizaciones y elige Instalar y volver a abrir.
+正在重新校验安装包…|Verifying the installer again…|Verificando el instalador de nuevo…
+正在打开 macOS 安装器…|Opening macOS Installer…|Abriendo el instalador de macOS…
+当前为开发版本，请在正式安装的发票小秘书中检查更新。|This is a development build. Check for updates in the installed release of Invoice Assistant.|Esta es una versión de desarrollo. Busca actualizaciones desde la versión instalada del Asistente de facturas.
+更新资料不完整，或缺少可验证的安装包。已停止更新。|Update stopped. The release details or a verifiable installer are missing.|Actualización detenida. Faltan datos de la versión o un instalador verificable.
+下载地址不属于指定的 GitHub 发布渠道，已停止更新。|Update stopped. The download is not from the expected GitHub release channel.|Actualización detenida. La descarga no procede del canal de GitHub previsto.
+安装包不完整，或文件大小与发布信息不符。请重新下载。|The package is incomplete or its size does not match. Download it again.|El paquete está incompleto o su tamaño no coincide. Vuelve a descargarlo.
+安装包未通过 SHA-256 校验。请重新下载。|SHA-256 verification failed. Download the installer again.|Falló la verificación SHA-256. Vuelve a descargar el instalador.
+无法安全保存安装包，请检查本机可用空间和缓存目录权限。|Cannot save the installer safely. Check disk space and cache folder permissions.|No se puede guardar el instalador de forma segura. Comprueba el espacio y los permisos de la caché.
+暂时找不到正式发布页或安装包，请稍后重试。|The release page or installer is unavailable. Try again later.|La página de la versión o el instalador no está disponible. Inténtalo más tarde.
+GitHub 暂时限制了访问，请稍后重试。|GitHub has temporarily limited access. Try again later.|GitHub ha limitado temporalmente el acceso. Inténtalo más tarde.
+请稍后重试。|Try again later.|Inténtalo más tarde.
+无法连接 GitHub，请检查网络后重试。|Cannot connect to GitHub. Check your network and try again.|No se puede conectar con GitHub. Comprueba la red e inténtalo de nuevo.
+未能启动系统安装器。安装包已保留，可以重试或在访达中打开。|Could not open Installer. The package is saved. Retry or open it in Finder.|No se pudo abrir el instalador. El paquete está guardado. Inténtalo de nuevo o ábrelo en Finder.
+费用与用量|Cost and Usage|Coste y uso|费用 & Usage
+币种|Currency|Moneda
+保存单价|Save Rates|Guardar tarifas|Save 单价
+每百万输入 Token|Per 1M input tokens|Por 1 M de tokens de entrada
+输入单价|Input rate|Tarifa de entrada
+每百万输出 Token|Per 1M output tokens|Por 1 M de tokens de salida
+输出单价|Output rate|Tarifa de salida
+单价仅对当前 API 地址和模型生效。两项均留空再保存可关闭估算，历史记录不重算。|Rates apply only to this endpoint and model. Save both fields blank to turn estimates off. Past charges are unchanged.|Las tarifas solo se aplican a esta dirección y modelo. Guarda ambos campos en blanco para desactivar las estimaciones. Los cargos anteriores no cambian.
+请先填写基础地址和模型名称。|Enter the base URL and model name first.|Primero indica la URL base y el nombre del modelo.
+查看用量记录|View Usage|Ver historial de uso|查看 Usage
+仅统计成功返回的 API 调用，含连接测试。Codex 和 Harness 订阅费用无法估算。|Includes successful API requests and connection tests only. Codex and Harness subscription costs cannot be estimated.|Solo se cuentan las solicitudes y pruebas de conexión correctas de la API. No se estiman las suscripciones a Codex y Harness.
+已关闭此模型的费用估算。|Cost estimates are off for this model.|Se desactivaron las estimaciones para este modelo.
+请填写 3 位币种代码和 2 个非负单价，例如 CNY、2.5、4。|Enter a 3-letter currency and 2 nonnegative rates, such as CNY, 2.5 and 4.|Escribe una moneda de 3 letras y 2 tarifas no negativas, por ejemplo CNY, 2.5 y 4.
+单价已保存，将用于后续调用。|Rates saved for future requests.|Tarifas guardadas para las próximas solicitudes.
+费用与用量记录|Cost and Usage History|Historial de coste y uso|费用和 Usage 记录
+按服务地址和模型分别统计。优先采用接口明确返回币种的费用，其余按当时的单价估算。不同币种分别列出，未知费用不表示免费。|Grouped by endpoint and model. Provider costs with a currency take priority; otherwise, estimates use the rates at the time. Currencies are listed separately. Unknown does not mean free.|Se agrupa por servicio y modelo. Se da prioridad a los cargos con moneda del proveedor. El resto se estima con las tarifas de entonces. Las monedas se muestran por separado. Un coste desconocido no es gratuito.
+暂无用量记录|No usage history|Sin historial de uso
+当前模型|Current model|Modelo actual
+调用次数|Requests|Solicitudes
+输入|Input|Entrada
+输出|Output|Salida
+用量不完整|Incomplete usage|Uso incompleto
+费用未知|Unknown cost|Coste desconocido
+服务商返回|Reported by provider|Según el proveedor
+本机估算|Local estimate|Estimación local
+最近调用|Last request|Última solicitud
+清空用量记录…|Clear Usage History…|Borrar historial de uso…
+清空所有 API 用量记录？|Clear all API usage history?|¿Borrar todo el historial de uso de la API?
+已设置的单价会保留。此操作无法撤销。|Saved rates will be kept. This cannot be undone.|Se conservarán las tarifas guardadas. Esta acción no se puede deshacer.
+用量记录无法读取，原数据已保留。|Could not read usage history. The original data was preserved.|No se pudo leer el historial de uso. Se conservaron los datos originales.
+账户余额|Account Balance|Saldo de la cuenta|账户 Balance
+查询账户余额|Check Balance|Consultar saldo|查 Balance
+仅在点击时使用已保存的密钥查询官方接口，不调用模型。余额可能包含其他应用的消费，不计入发票费用。|Only checks the official endpoint with your saved key when you click. No model is called. The balance may reflect other apps and is separate from invoice amounts.|Solo se consulta la API oficial con tu clave guardada al hacer clic. No se llama al modelo. El saldo puede reflejar otras apps y no se suma a las facturas.
+OpenRouter 需要余额查询权限，请勿为查询余额而把推理密钥替换成管理密钥。|OpenRouter requires permission to check the balance. Do not replace your inference key with an admin key to check it.|OpenRouter requiere permiso para consultar el saldo. No cambies la clave de inferencia por una de administración para consultarlo.
+可用余额|Available|Disponible
+赠送余额|Promotional credit|Crédito promocional
+充值余额|Paid credit|Saldo recargado
+查询时间|Checked|Última consulta
+仅支持已保存的 DeepSeek 和 OpenRouter 官方 API 地址。不会查询第三方中转服务、Codex 或 Harness 余额。|Only saved, official DeepSeek and OpenRouter API endpoints are supported. Third-party gateways, Codex and Harness are not queried.|Solo se admiten direcciones oficiales guardadas de DeepSeek y OpenRouter. No se consultan intermediarios, Codex ni Harness.
+请先保存该官方地址和对应的 API 密钥。|Save the official endpoint and its API key first.|Guarda primero la dirección oficial y su clave de API.
+服务商未返回有效的账户余额。|The provider did not return a valid balance.|El proveedor no devolvió un saldo válido.
+暂时无法连接余额接口，请稍后重试。|The balance service is unavailable. Try again later.|El servicio de saldo no está disponible. Inténtalo más tarde.
+余额接口未接受当前 API 密钥。|The balance service did not accept this API key.|El servicio de saldo no aceptó la clave de API.
+当前密钥没有查询余额的权限，不影响正常使用推理服务。|This key cannot check the balance. This does not affect inference.|La clave no permite consultar el saldo. Esto no afecta a la inferencia.
+查询次数过多，请稍后重试。|Too many requests. Try again later.|Demasiadas solicitudes. Inténtalo más tarde.
+余额查询失败|Balance check failed|Falló la consulta del saldo
+应用|App|Aplicación
+AI 连接|AI connection|Conexión con IA
+导入|Import|Importar
+复核|Review|Revisar
+自动整理|Auto-organize|Organización automática
+规则|Rules|Reglas
+发票|Invoice|Factura
+导出|Export|Exportar
+设置|Settings|Ajustes
+记忆|Memory|Memoria
+文字识别|Text recognition|Reconocimiento de texto
+文件夹监听|Folder watch|Seguimiento de carpeta
+安装更新|Install update|Instalar actualización
+备份|Backup|Copia de seguridad
+诊断|Diagnostics|Diagnóstico
+开始|Start|Iniciar
+完成|Done|Listo
+失败|Failed|Error
+已取消|Canceled|Cancelado
+已保存|Saved|Guardado
+已打开|Opened|Abierto
+已停止|Stopped|Detenido
+已跳过|Skipped|Omitido
+已更改|Changed|Modificado
+已加载|Loaded|Cargado
+就绪|Ready|Listo
+已移除|Removed|Eliminado
+暂无运行记录。|No activity yet.|Aún no hay actividad.
+AI 服务类型|AI service type|Tipo de servicio de IA
+运行记录（UTC，最新在前，最多 500 条）|Activity log (UTC, newest first, up to 500 entries)|Registro de actividad (UTC, más recientes primero, hasta 500 entradas)
+下方就是复制和导出的全部内容。只在本机保留最近 500 条记录，不含文件路径、票面、对话、密钥、账户余额或网址。|Everything copied or exported is shown below. The last 500 entries are stored locally without paths, invoice content, chats, keys, balances or URLs.|Abajo se muestra todo lo que se copia o exporta. Se guardan las últimas 500 entradas en este Mac sin rutas, datos de facturas, chats, claves, saldos ni URL.
+清空记录…|Clear Log…|Borrar registro…
+复制诊断信息|Copy Diagnostics|Copiar diagnóstico|复制 Diagnostics
+已复制。|Copied.|Copiado.
+未能复制，请重试。|Could not copy. Please retry.|No se pudo copiar. Inténtalo de nuevo.
+导出诊断包…|Export Diagnostics…|Exportar diagnóstico…|导出诊断 ZIP…
+清空所有运行记录？|Clear all activity logs?|¿Borrar todo el registro de actividad?
+这不会删除发票、对话、文件或用量记录。已清空的运行记录无法恢复。|Invoices, chats, files and usage history are not affected. Cleared activity logs cannot be recovered.|No se borrarán facturas, chats, archivos ni el historial de uso. El registro eliminado no se podrá recuperar.
+已保存诊断包。|Diagnostics saved.|Diagnóstico guardado.
+未能导出诊断包，请检查保存位置或使用复制功能。|Could not export diagnostics. Check the save location or use Copy.|No se pudo exportar el diagnóstico. Comprueba la ubicación o usa Copiar.
+发票小秘书使用指南|Invoice Assistant Guide|Guía del Asistente de facturas|Invoice 小秘书使用指南
+从导入第一张发票到生成报销材料|From your first invoice to a reimbursement report|De tu primera factura al informe de reembolso
+导入和批量处理|Import and batch actions|Importar y gestionar en lote
+在「发票工作台」导入 PDF、图片或 Word，也可以手工登记。按住 ⌘ 点选多张，或右键选「多选」。顶部会显示所选合计。右键可批量移动、导出或删除记录，删除记录会保留磁盘原件。|Import PDFs, images or Word files in the invoice workspace, or enter an invoice manually. Hold ⌘ to select several, or right-click and choose Select Multiple. The total appears at the top. Right-click to move, export or remove records. Original files are kept.|Importa archivos PDF, imágenes o documentos de Word en el panel de facturas, o añade una factura manualmente. Mantén ⌘ para seleccionar varias o usa la selección múltiple del menú contextual. Arriba verás el total. Haz clic derecho para mover, exportar o borrar registros. Se conservan los originales.
+复核前，先看选了哪些票|Check your selection before review|Comprueba la selección antes de revisar
+「AI 复核」优先使用选中的发票，没选时使用当前文件夹及子目录。开始前可取消勾选。遇到同金额的票，到「逐笔核对」按日期、票号区分。|AI review uses selected invoices or, if none are selected, the current folder and its subfolders. Deselect individual invoices before starting. Compare dates and invoice numbers to distinguish equal amounts.|La revisión con IA usa las facturas seleccionadas o, sin selección, la carpeta actual y sus subcarpetas. Puedes desmarcar facturas antes de empezar. Para distinguir importes iguales, compara la fecha y el número de factura.
+给小秘书选票、加附件|Choose invoices and attachments|Elegir facturas y adjuntos
+点输入框旁的「+」→「选择发票范围」，再用「选择发票」指定其中几张。只想问附件时选「不引用发票」。拖入文件或点「上传附件」即可，附件不会自动入库。|Click + beside the message field to choose a range, then select individual invoices. To ask about attachments alone, select no invoices. Drag files in or click Upload Attachment. Attachments are not imported as invoices.|Haz clic en + junto al mensaje para elegir el alcance y seleccionar facturas concretas. Para preguntar solo por adjuntos, no incluyas facturas. Arrastra archivos o pulsa Subir adjunto. Los adjuntos no se importan como facturas.
+引用工作区，生成文件|Use workspace files and create documents|Usar archivos y crear documentos
+先写问题，再点「+」→「按问题查找工作区文件」，预览后选用。试着说：“按类别汇总这些发票，生成 Excel。”生成的文件可在工作区打开或另存。|Type a question, then use + to find related workspace files. Preview and select them. Try “Group these invoices by category and create an Excel workbook.” Open the result in your workspace or save a copy.|Escribe una pregunta y usa + para buscar archivos relacionados. Revísalos y selecciona los que necesites. Prueba con «Agrupa estas facturas por categoría y crea un Excel». Abre el resultado en tu espacio de trabajo o guarda una copia.
+决定哪些事要先问你|Choose what needs your approval|Elige qué acciones requieren autorización
+到「个性化设置」→「工具与审批」，分别设置生成文件、添加记忆和应用分类建议是否需要确认。开启后，在回复里查看建议，再决定是否执行。|In Personalization → Tools and Approvals, choose whether to confirm file creation, memory updates and classification changes. With confirmation on, you can review each suggestion in the response before applying it.|En Personalización → Herramientas y autorizaciones, elige si quieres confirmar la creación de archivos, las memorias y los cambios de clasificación. Con la confirmación activada, puedes revisar cada sugerencia antes de aplicarla.
+AI 和资料范围|AI and data scope|IA y alcance de los datos
+在「AI 设置」选择服务。复核会发送勾选票据的识别文字；聊天会按设置带入票据、附件文字和历史消息。切换范围不会清空对话，处理另一批资料时可新建对话。「+」里能单独禁止本次联网搜索或引用工作区。|Choose a service in AI Settings. Review sends recognized text from checked invoices. Chat uses invoices, attachment text and earlier messages according to your settings. Changing scope does not clear chat. Start a new chat for a separate batch. Use + to disable web or workspace access for a single request.|Elige un servicio en Ajustes de IA. La revisión envía el texto reconocido de las facturas marcadas. El chat usa facturas, texto adjunto y mensajes según tus ajustes. Cambiar el alcance no borra el chat. Inicia uno nuevo para otro lote. Usa + para desactivar la web o el espacio de trabajo en una consulta.
+从侧栏打开「检查更新」，查看新版说明，点「下载更新」。校验通过后，可稍后安装或立即打开系统安装器。请先保存编辑内容，按 macOS 提示完成授权。|Open Check for Updates in the sidebar and read the release notes. Click Download Update. Once verified, install later or open Installer now. Save your work first, then follow the macOS prompts.|Abre Buscar actualizaciones en la barra lateral y lee las novedades. Pulsa Descargar actualización. Tras la verificación, instala más tarde o abre el instalador. Guarda los cambios y sigue las indicaciones de macOS.
+在「个性化设置」→「外观与操作」查看运行记录。先预览，再复制或导出诊断包。诊断包不包含发票、对话或密钥。|Find activity logs in Personalization → Appearance and Controls. Preview diagnostics before copying or exporting. Invoices, chats and keys are excluded.|Consulta los registros en Personalización → Apariencia y controles. Revisa el diagnóstico antes de copiarlo o exportarlo. No incluye facturas, chats ni claves.
+在「AI 设置」点「查看用量记录」可查费用。使用 DeepSeek 或 OpenRouter 官方接口时，还可以手动查询账户余额。|In AI Settings, select View Usage to check costs. You can also request your account balance with the official DeepSeek or OpenRouter API.|En Ajustes de IA, elige Ver historial de uso para consultar los costes. Con la API oficial de DeepSeek u OpenRouter, también puedes consultar el saldo de tu cuenta.
+工作台记录与规则|Workspace records and rules|Registros y reglas del panel
+对话记录|Chat history|Historial de chats
+个性化及 AI 设置|Personalization and AI settings|Personalización y ajustes de IA
+运行记录|Activity log|Registro de actividad
+请退出应用，在访达中确认安装位置，再手动将“发票小秘书.app”移到废纸篓。|Quit, check the installation folder in Finder, then move 发票小秘书.app to the Trash manually.|Sal de la app, revisa la carpeta de instalación en Finder y mueve 发票小秘书.app a la papelera manualmente.
+卸载应用|Uninstall App|Desinstalar app|卸载 App
+将当前应用移到废纸篓并移除登录项。发票原件、旧版数据、钥匙串、工作区文件和记忆始终保留。|Moves this app to the Trash and removes its login item. Original invoices, legacy data, Keychain items, workspace files and memories are always kept.|Mueve la app a la papelera y elimina su elemento de inicio. Se conservan las facturas originales, los datos antiguos, el llavero, los archivos del espacio de trabajo y las memorias.
+卸载时保留的项目|Items to keep when uninstalling|Qué conservar al desinstalar
+默认全部保留。取消勾选后，记录文件会移到废纸篓；设置、用量和运行记录将直接清除，无法恢复。|All items are kept by default. Unchecked record files go to the Trash. Unchecked settings, usage and activity logs are permanently cleared.|Por defecto se conserva todo. Los archivos desmarcados van a la papelera. Los ajustes, el uso y los registros de actividad desmarcados se borran de forma permanente.
+卸载发票小秘书…|Uninstall Invoice Assistant…|Desinstalar el Asistente de facturas…|卸载 Invoice 小秘书…
+无法确认当前应用的身份或安装位置。|Could not verify this app or its location.|No se pudo verificar la app o su ubicación.
+无法安全识别待移除的记录文件，请选择保留记录。|Record files could not be verified safely. Choose to keep them.|No se pudieron verificar los archivos de registro de forma segura. Elige conservarlos.
+将发票小秘书移到废纸篓并退出？|Move Invoice Assistant to the Trash and quit?|¿Mover el Asistente de facturas a la papelera y salir?
+移到废纸篓并退出|Move to Trash and Quit|Mover a la papelera y salir
+保留所有数据和设置。清空废纸篓前可恢复应用。|All data and settings will be kept. The app can be restored until the Trash is emptied.|Se conservarán todos los datos y ajustes. Podrás recuperar la app hasta vaciar la papelera.
+同时移除以下项目：|Also remove:|Eliminar también:
+记录文件移到废纸篓；移除的设置、用量和运行记录不可恢复。|Record files go to the Trash. Removed settings, usage and activity logs cannot be restored.|Los archivos de registro van a la papelera. Los ajustes, el uso y los registros de actividad eliminados no se pueden recuperar.
+未能移除登录项，已停止卸载。请先在系统设置中关闭登录项。|Uninstall stopped. Turn off the login item in System Settings first.|Desinstalación detenida. Desactiva primero el elemento de inicio en Ajustes del Sistema.
+未能确认并移走应用，已保留所有记录。|The app could not be verified and moved. All records were kept.|No se pudo verificar y mover la app. Se conservaron todos los registros.
+应用已移到废纸篓，部分记录未移除。|App moved to the Trash. Some records were kept.|App movida a la papelera. Se conservaron algunos registros.
+记录文件有变化或无法移动，已留在原处。发票原件和工作区没有改动。|Some records changed or could not be moved. They remain in place. Original invoices and workspace files were not changed.|Algunos registros cambiaron o no se pudieron mover. Se dejaron en su lugar. No se modificaron las facturas originales ni el espacio de trabajo.

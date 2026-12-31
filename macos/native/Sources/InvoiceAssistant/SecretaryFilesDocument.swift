@@ -11,7 +11,7 @@ enum SecretaryDocument {
         case "docx": return try word(text)
         case "pptx": return try presentation(text)
         case "csv": return try csv(table(text, delimiter: ","))
-        case "xlsx": return try excel(table(text, delimiter: text.contains("\t") ? "\t" : ","))
+        case "xlsx": return try excel(workbookTables(text))
         default: throw SecretaryFileError("无法生成这种格式。")
         }
     }
@@ -164,7 +164,31 @@ enum SecretaryDocument {
         return try package(main: main, types: [main: "wordprocessingml.document.main"], parts: [main: document])
     }
 
-    private static func excel(_ rows: [[String]]) throws -> Data {
+    static func workbookTables(_ text: String) throws -> [(String, [[String]])] {
+        let rows = try table(text, delimiter: text.contains("\t") ? "\t" : ",")
+        guard text.hasPrefix("#sheet:") else { return [("明细", rows)] }
+        // Parse the entire TSV first. A line break and "#sheet:" inside a
+        // quoted invoice description must not create another worksheet.
+        var result = [(String, [[String]])](), seen = Set<String>()
+        for row in rows {
+            if row.count == 1, let marker = row.first, marker.hasPrefix("#sheet:") {
+                let name = String(marker.dropFirst(7)).trimmingCharacters(in: .whitespaces)
+                guard !name.isEmpty, name.utf16.count <= 31, !name.hasPrefix("'"), !name.hasSuffix("'"),
+                      name.rangeOfCharacter(from: CharacterSet(charactersIn: ":\\/?*[]").union(.controlCharacters)) == nil,
+                      seen.insert(name.lowercased()).inserted, result.count < 12 else {
+                    throw SecretaryFileError("工作表名称无效或重复。最多 12 张表，名称最多 31 个字符。")
+                }
+                result.append((name, []))
+            } else {
+                guard !result.isEmpty else { throw SecretaryFileError("请将 #sheet:表名 单独放在一行。") }
+                result[result.count - 1].1.append(row)
+            }
+        }
+        guard !result.isEmpty, result.allSatisfy({ !$0.1.isEmpty }) else { throw SecretaryFileError("每张工作表都需要有内容。") }
+        return result
+    }
+
+    private static func worksheet(_ rows: [[String]]) -> String {
         func column(_ n: Int) -> String {
             var number = n, result = ""
             while number > 0 {
@@ -200,7 +224,7 @@ enum SecretaryDocument {
             data += "</row>"
         }
         let cols = widths.keys.sorted().map { x in "<col min=\"\(x+1)\" max=\"\(x+1)\" width=\"\(widths[x] ?? 12)\" customWidth=\"1\"/>" }.joined()
-        let sheet = """
+        return """
         <worksheet xmlns="\(namespace)"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
         <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
         <cols>\(cols)</cols><sheetData>\(data)</sheetData>
@@ -208,10 +232,27 @@ enum SecretaryDocument {
         <pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>
         </worksheet>
         """
+    }
+    private static func excel(_ tables: [(String, [[String]])]) throws -> Data {
+        let namespace = schema + "spreadsheetml/2006/main"
+        let main = "xl/workbook.xml", style = "xl/styles.xml"
+        var types = [main: "spreadsheetml.sheet.main", style: "spreadsheetml.styles"]
+        var parts = [String:String](), targets = [(String,String)]()
+        var sheets = "", titles = ""
+        for (index, table) in tables.enumerated() {
+            let n = index + 1, target = "worksheets/sheet\(n).xml"
+            let name = xml(table.0).replacingOccurrences(of: "\"", with: "&quot;")
+            let formulaName = xml(table.0.replacingOccurrences(of: "'", with: "''"))
+            sheets += "<sheet name=\"\(name)\" sheetId=\"\(n)\" r:id=\"rId\(n)\"/>"
+            titles += "<definedName name=\"_xlnm.Print_Titles\" localSheetId=\"\(index)\">'\(formulaName)'!$1:$1</definedName>"
+            targets.append(("worksheet", target))
+            parts["xl/" + target] = worksheet(table.1)
+            types["xl/" + target] = "spreadsheetml.worksheet"
+        }
         let workbook = """
         <workbook xmlns="\(namespace)" xmlns:r="\(schema)officeDocument/2006/relationships">
-        <sheets><sheet name="明细" sheetId="1" r:id="rId1"/></sheets>
-        <definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'明细'!$1:$1</definedName></definedNames>
+        <sheets>\(sheets)</sheets>
+        <definedNames>\(titles)</definedNames>
         </workbook>
         """
         let styles = """
@@ -228,11 +269,9 @@ enum SecretaryDocument {
         <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
         </styleSheet>
         """
-        let main = "xl/workbook.xml", page = "xl/worksheets/sheet1.xml", style = "xl/styles.xml"
-        return try package(main: main, types: [main: "spreadsheetml.sheet.main", page: "spreadsheetml.worksheet", style: "spreadsheetml.styles"], parts: [
-            main: workbook, page: sheet, style: styles,
-            "xl/_rels/workbook.xml.rels": relationships([("worksheet", "worksheets/sheet1.xml"), ("styles", "styles.xml")])
-        ])
+        parts[main] = workbook; parts[style] = styles
+        parts["xl/_rels/workbook.xml.rels"] = relationships(targets + [("styles", "styles.xml")])
+        return try package(main: main, types: types, parts: parts)
     }
 }
 

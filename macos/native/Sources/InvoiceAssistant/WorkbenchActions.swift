@@ -1,5 +1,9 @@
 import Foundation
 
+extension Folder {
+    var displayName: String { name == category ? invoiceText(name) : name }
+}
+
 enum WorkbenchSelection {
     static func context(_ clicked: String, selected: Set<String>, visible: Set<String>) -> Set<String> {
         guard visible.contains(clicked) else { return [] }
@@ -33,10 +37,10 @@ struct WorkbenchRemoval {
     init(rows: [Invoice]) {
         rowIDs = Set(rows.map(\.id))
         folderIDs = []
-        title = "删除 \(rowIDs.count) 张发票？"
+        title = String(format: invoiceText("删除 %lld 张发票？"), Int64(rowIDs.count))
         description = rows.prefix(3).map {
             let name = $0.vendor.isEmpty ? $0.fileName : $0.vendor
-            let value = $0.amount == nil ? "待补金额" : "¥ \(money([$0]))"
+            let value = $0.amount == nil ? invoiceText("待补金额") : "¥ \(money([$0]))"
             return "\(name.prefix(28)) · \(value)"
         }.joined(separator: "\n") + (rows.count > 3 ? "\n…" : "")
     }
@@ -48,11 +52,11 @@ struct WorkbenchRemoval {
         let branch = ledger.workbenchBranch(folders)
         folderIDs = branch
         rowIDs = Set(ledger.rows.filter { branch.contains($0.folderId) }.map(\.id))
-        title = "删除 \(branch.count) 个文件夹及其中 \(rowIDs.count) 张发票？"
-        let names = selected.prefix(3).map { String($0.name.prefix(24)) }.joined(separator: "、")
+        title = String(format: invoiceText("删除 %lld 个文件夹及其中 %lld 张发票？"), Int64(branch.count), Int64(rowIDs.count))
+        let names = selected.prefix(3).map { String($0.displayName.prefix(24)) }.joined(separator: "、")
         let standard = ledger.folders.contains { branch.contains($0.id) && $0.category != nil }
-        description = names + (folders.count > 3 ? "…" : "") + "（含子文件夹）"
-            + (standard ? "\n以后自动分类时会按需重建标准分类目录。" : "")
+        description = names + (folders.count > 3 ? "…" : "") + " " + invoiceText("（含子文件夹）")
+            + (standard ? "\n" + invoiceText("以后自动分类时会按需重建标准分类目录。") : "")
     }
 }
 
@@ -80,7 +84,7 @@ extension Ledger {
 
     var workbenchDestinations: [(id: String, title: String)] {
         folders.map { item in
-            (id: item.id, title: workbenchPath(item.id).map(\.name).joined(separator: " › "))
+            (id: item.id, title: workbenchPath(item.id).map(\.displayName).joined(separator: " › "))
         }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
@@ -94,7 +98,18 @@ extension Ledger {
         rows.removeAll { request.rowIDs.contains($0.id) }
         folders.removeAll { request.folderIDs.contains($0.id) }
         checked.subtract(request.rowIDs)
-        for id in request.rowIDs { hashes.removeValue(forKey: id) }
+        var removed = removedHashes ?? []
+        for id in request.rowIDs {
+            if let hash = hashes.removeValue(forKey: id) { removed.insert(hash) }
+        }
+        removedHashes = removed
+        if let rules = archiveRules {
+            archiveRules = rules.map { rule in
+                var updated = rule
+                if request.folderIDs.contains(rule.folderID) { updated.enabled = false }
+                return updated
+            }
+        }
         return true
     }
 

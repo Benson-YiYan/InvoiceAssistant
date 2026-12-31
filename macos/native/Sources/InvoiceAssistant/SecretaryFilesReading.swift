@@ -3,29 +3,35 @@ import PDFKit
 import Vision
 
 extension SecretaryFiles {
+    static func attachmentWarnings(_ context: String) -> String {
+        guard let items = try? JSONSerialization.jsonObject(with: Data(context.utf8)) as? [[String: String]] else { return "" }
+        let names = items.compactMap { $0["unreadable"] }
+        return names.isEmpty ? "" : "已跳过无法读取的附件：" + names.joined(separator: "、")
+    }
+
     static func context(for urls: [URL]) async throws -> String {
         guard !urls.isEmpty else { return "" }
         guard urls.count <= 10 else { throw SecretaryFileError("一次最多引用 10 个文件，请移除多余附件。") }
         let job = Task.detached(priority: .userInitiated) { () throws -> String in
             var result = [[String: String]](), total = 0
+            var readable = [URL]()
             for url in urls {
                 try Task.checkCancellation()
-                guard url.isFileURL, inputFormats.contains(url.pathExtension.lowercased()) else {
-                    throw SecretaryFileError("不支持附件格式：\(url.lastPathComponent)")
-                }
-                let v = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey, .fileSizeKey])
-                guard v.isRegularFile == true, v.isSymbolicLink != true, v.isAliasFile != true,
+                guard url.isFileURL, !SecretaryNotes.isPrivate(url), inputFormats.contains(url.pathExtension.lowercased()),
+                      let v = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey, .fileSizeKey]),
+                      v.isRegularFile == true, v.isSymbolicLink != true, v.isAliasFile != true,
                       url.standardizedFileURL.path == url.resolvingSymlinksInPath().path,
-                      let size = v.fileSize, size > 0 else {
-                    throw SecretaryFileError("附件为空、已移动或是链接：\(url.lastPathComponent)")
+                      let size = v.fileSize, size > 0, size <= 20 * 1024 * 1024 else {
+                    result.append(["unreadable": url.lastPathComponent]); continue
                 }
                 total += size
-                guard size <= 20 * 1024 * 1024, total <= 50 * 1024 * 1024 else {
+                guard total <= 50 * 1024 * 1024 else {
                     throw SecretaryFileError("附件每个最多 20 MB，合计最多 50 MB。")
                 }
+                readable.append(url)
             }
             let limit = min(16_000, 36_000 / urls.count)
-            for url in urls {
+            for url in readable {
                 try Task.checkCancellation()
                 do {
                     let text = try autoreleasepool { try SecretaryAttachment.text(url, limit: limit) }
@@ -35,7 +41,10 @@ extension SecretaryFiles {
                     if text.count > limit { item["notice"] = "文字仅显示前 \(limit) 个字符，后续内容未读取。" }
                     result.append(item)
                 } catch is CancellationError { throw CancellationError() }
-                catch { throw SecretaryFileError("\(url.lastPathComponent) · \(error.localizedDescription)") }
+                catch { result.append(["unreadable": url.lastPathComponent]) }
+            }
+            guard result.contains(where: { $0["text"] != nil }) else {
+                throw SecretaryFileError("所选附件均无法读取，请检查是否为空、加密、已移动或超过 20 MB。")
             }
             let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys, .withoutEscapingSlashes])
             return String(decoding: data, as: UTF8.self)

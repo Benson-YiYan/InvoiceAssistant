@@ -54,3 +54,26 @@ func invoiceSpreadsheet(_ rows: [Invoice]) throws -> SecretaryFileDraft {
     lines.append("已知金额合计\t\(rows.count) 张\t\t\t\(money(rows))\t\(missing) 张缺少金额")
     return SecretaryFileDraft(name: "发票明细.xlsx", content: lines.joined(separator: "\n"))
 }
+
+func invoiceWorkbook(_ rows: [Invoice]) throws -> SecretaryFileDraft {
+    let main = try invoiceSpreadsheet(rows)
+    let groups = Dictionary(grouping: rows) { categories.contains($0.category) ? $0.category : "待分类" }
+    var summary = ["#sheet:分类汇总", "费用类别\t张数\t已知金额（元）\t缺少金额张数"]
+    var pages = [String]()
+    for category in categories {
+        guard let batch = groups[category], !batch.isEmpty else { continue }
+        summary.append("\(category)\t\(batch.count)\t\(money(batch))\t\(batch.filter { $0.amount == nil }.count)")
+        pages.append("#sheet:" + category + "\n" + (try invoiceSpreadsheet(batch)).content)
+    }
+    summary.append("合计\t\(rows.count)\t\(money(rows))\t\(rows.filter { $0.amount == nil }.count)")
+    let first = ["#sheet:明细", main.content] + summary
+    // Avoid reducing the maximum exportable batch just because detail tabs
+    // repeat the main sheet's data.
+    for content in [(first + pages).joined(separator: "\n"), first.joined(separator: "\n")] {
+        if content.count <= 160_000, content.utf8.count <= 500_000,
+           (try? SecretaryDocument.workbookTables(content)) != nil {
+            return SecretaryFileDraft(name: main.name, content: content)
+        }
+    }
+    return main
+}

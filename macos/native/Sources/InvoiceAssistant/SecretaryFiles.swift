@@ -19,6 +19,7 @@ enum SecretaryFiles {
     static let outputFormats: Set<String> = ["txt", "md", "csv", "pdf", "docx", "xlsx", "pptx"]
     static let pathKey = "invoice.secretary.workspace.location"
     static var root: URL {
+        if invoiceLaunchCheck { return dataURL.appendingPathComponent("Workspace", isDirectory: true) }
         if let path = UserDefaults.standard.string(forKey: pathKey), path.hasPrefix("/") {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
@@ -64,7 +65,7 @@ enum SecretaryFiles {
 }
 
 /// Only absolute URLs from the user or the app may identify a workspace.
-/// The assistant can supply a single output filename, never an input path.
+/// Assistant actions can refer only to validated workspace-relative entries.
 struct SecretaryDirectory {
     let root: URL
     private let fm = FileManager.default
@@ -193,7 +194,7 @@ struct SecretaryDirectory {
     }
 
     func copy(_ url: URL, into folder: URL) throws -> URL {
-        guard SecretaryFiles.inputFormats.contains(url.pathExtension.lowercased()) else {
+        guard !SecretaryNotes.isPrivate(url), SecretaryFiles.inputFormats.contains(url.pathExtension.lowercased()) else {
             throw SecretaryFileError("工作区不支持此格式。")
         }
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isAliasFileKey])
@@ -222,6 +223,7 @@ struct SecretaryDirectory {
         }
         try fm.createDirectory(at: dest, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         do {
+            try SecretaryNotes.copyForMigration(from: self, to: dest)
             var queue = [(root, dest)]
             while let (old, new) = queue.popLast() {
                 for entry in try fm.contentsOfDirectory(at: old, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {

@@ -88,6 +88,115 @@ final class SecretaryFilesTests: XCTestCase {
         XCTAssertTrue(try xmlPart("xl/styles.xml", in: file).contains(#"numFmtId="4""#))
     }
 
+    func testInvoiceWorkbookSeparatesOnlyPresentCategoriesAndUsesCents() throws {
+        let workspace = try temporaryDirectory()
+        let rows = [
+            Invoice(id: "1", fileName: "a.pdf", invoiceNo: "000017", amount: 0.1, category: "办公费", summary: "=A1\n#sheet:伪表"),
+            Invoice(id: "2", fileName: "b.pdf", amount: 0.2, category: "交通费用"),
+            Invoice(id: "3", fileName: "c.pdf", amount: nil, category: "旧版类别")
+        ]
+        let draft = try invoiceWorkbook(rows)
+        let tables = try SecretaryDocument.workbookTables(draft.content)
+        XCTAssertEqual(tables.map { $0.0 }, ["明细", "分类汇总", "办公费", "交通费用", "待分类"])
+        XCTAssertEqual(tables[1].1.last, ["合计", "3", "0.30", "1"])
+        let file = try workspace.generate(draft)
+        let book = try xmlPart("xl/workbook.xml", in: file)
+        XCTAssertTrue(book.contains("分类汇总"))
+        XCTAssertFalse(book.contains("伪表"))
+        let sheet = try xmlPart("xl/worksheets/sheet1.xml", in: file)
+        XCTAssertTrue(sheet.contains("000017"))
+        XCTAssertTrue(sheet.contains("=A1"))
+        XCTAssertFalse(sheet.contains("<f>"))
+        XCTAssertTrue(try xmlPart("xl/worksheets/sheet2.xml", in: file).contains("<v>0.30</v>"))
+        for bad in ["#sheet:Bad/Name\n1", "#sheet:A\n1\n#sheet:a\n2", "#sheet:A\n#sheet:B\n2"] {
+            XCTAssertThrowsError(try SecretaryDocument.workbookTables(bad))
+        }
+    }
+
+    func testNotesMigrateAndIgnoreExternallyChangedInstructions() async throws {
+        let workspace = try temporaryDirectory()
+        let suite = "assistant-test-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("旧记忆", forKey: "ia.memory")
+        defaults.set("旧指令", forKey: "ia.instructions")
+        let old = try SecretaryNotes.read(in: workspace, defaults: defaults)
+        XCTAssertEqual(old, .init(memory: "旧记忆", instructions: "旧指令"))
+        let approved = SecretaryNotes.Notes(memory: old.memory, instructions: "新指令")
+        try SecretaryNotes.save(approved, replacing: old, in: workspace, defaults: defaults)
+        XCTAssertNil(defaults.string(forKey: "ia.memory"))
+        XCTAssertEqual(try SecretaryNotes.read(in: workspace, defaults: defaults), approved)
+        XCTAssertTrue(try workspace.files().isEmpty)
+        let id = try XCTUnwrap(defaults.string(forKey: SecretaryNotes.location))
+        let file = workspace.root.appendingPathComponent(".invoice-secretary-\(id)/agent.md")
+        try Data("未经确认的外部内容".utf8).write(to: file)
+        XCTAssertFalse(try SecretaryNotes.read(in: workspace, defaults: defaults).trusted)
+        XCTAssertThrowsError(try SecretaryNotes.save(old, replacing: approved, in: workspace, defaults: defaults))
+        let ordinary = try workspace.generate(.init(name: "资料.txt", content: "可见的文字"))
+        let broken = workspace.root.appendingPathComponent("缺失的附件.pdf")
+        let context = try await SecretaryFiles.context(for: [ordinary, file, broken])
+        XCTAssertTrue(context.contains("可见的文字"))
+        XCTAssertFalse(context.contains("未经确认的外部内容"))
+        XCTAssertTrue(SecretaryFiles.attachmentWarnings(context).contains("缺失的附件.pdf"))
+        do { _ = try await SecretaryFiles.context(for: [file, broken]); XCTFail("应拒绝全部不可读的附件") }
+        catch { XCTAssertTrue(error is SecretaryFileError) }
+    }
+
+    func testOperationsCannotExpandSelectionOrChangePermissions() throws {
+        let copy: [String: Any] = ["kind":"copyInvoices", "ids":["1","2"], "grouping":"月份"]
+        XCTAssertThrowsError(try SecretaryOperations.parse(copy, modes: .init(), rowIDs: ["1"]))
+        XCTAssertNil(try SecretaryOperations.parse(copy, modes: .init(workspace: .forbid), rowIDs: ["1","2"]))
+        XCTAssertNil(try SecretaryOperations.parse(copy, modes: .init(generation: .forbid), rowIDs: ["1","2"]))
+        XCTAssertThrowsError(try SecretaryOperations.parse(["kind":"setting", "key":"approveFile", "value":"关"],
+                                                          modes: .init(), rowIDs: []))
+        XCTAssertThrowsError(try SecretaryOperations.parse(["kind":"trash", "path":"../外部.txt"], modes: .init(), rowIDs: []))
+        XCTAssertThrowsError(try SecretaryOperations.bind(.init(kind: "trash", path: "a.txt"), question: "不要删除工作区的 a.txt",
+                                                         book: Ledger(), modes: .init()))
+        XCTAssertEqual(SecretaryOperations.context(question: "引用工作区的这份文件", modes: .init(), book: Ledger()), "")
+    }
+
+    @MainActor func testEditsRequireFreshApprovalAndKeepBackup() async throws {
+        let workspace = try temporaryDirectory()
+        let store = Store(directory: workspace.root, startMonitoring: false)
+        let file = try workspace.generate(.init(name: "说明.md", content: "第一版"))
+        let change = SecretaryOperation(kind: "edit", path: "说明.md", content: "确认后的文字")
+        let op = try SecretaryOperations.preview(change, book: store.book, workspace: workspace)
+        let message = InvoiceChatMessage(role: "assistant", text: "等待确认")
+        try Data("第二版".utf8).write(to: file)
+        do {
+            _ = try await SecretaryOperations.execute(op, message: message, store: store, workspace: workspace)
+            XCTFail("应拒绝已经失效的编辑")
+        } catch { XCTAssertEqual(error.localizedDescription, SecretaryOperations.stale.localizedDescription) }
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "第二版")
+        let fresh = try SecretaryOperations.preview(change, book: store.book, workspace: workspace)
+        _ = try await SecretaryOperations.execute(fresh, message: message, store: store, workspace: workspace)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "确认后的文字")
+        let backup = try XCTUnwrap(workspace.files().first { $0.pathExtension == "md" && $0.path != file.path })
+        XCTAssertEqual(try String(contentsOf: backup, encoding: .utf8), "第二版")
+        store.book.rows = [.init(id: "1", fileName: file.lastPathComponent, filePath: file.path, amount: 1)]
+        XCTAssertThrowsError(try SecretaryOperations.preview(change, book: store.book, workspace: workspace))
+    }
+
+    @MainActor func testCopyRequiresUnchangedInvoiceAndHonorsGrouping() async throws {
+        let source = try temporaryDirectory(), workspace = try temporaryDirectory()
+        let file = try source.generate(.init(name: "原件.txt", content: "原件内容"))
+        let row = Invoice(id: "r", fileName: file.lastPathComponent, filePath: file.path, date: "2026-04-08", amount: 1)
+        let store = Store(directory: workspace.root, startMonitoring: false)
+        store.book.rows = [row]
+        let request = SecretaryOperation(kind: "copyInvoices", grouping: "月份", ids: [row.id])
+        let op = try SecretaryOperations.preview(request, book: store.book, workspace: workspace)
+        let message = InvoiceChatMessage(role: "assistant", text: "等待确认", invoiceIDs: [row.id], snapshots: [.init(row)])
+        store.book.rows[0].amount = 2
+        do {
+            _ = try await SecretaryOperations.execute(op, message: message, store: store, workspace: workspace)
+            XCTFail("已变更发票不能按旧确认复制")
+        } catch { XCTAssertTrue(try workspace.files().isEmpty) }
+        store.book.rows = [row]
+        _ = try await SecretaryOperations.execute(op, message: message, store: store, workspace: workspace)
+        let copied = try XCTUnwrap(workspace.resolve("2026-04/原件.txt"))
+        XCTAssertEqual(try Data(contentsOf: file), try Data(contentsOf: copied))
+    }
+
     func testPresentationCanBeReferencedAgainAndChecksPageLimits() async throws {
         let workspace = try temporaryDirectory()
         let presentation = try workspace.generate(.init(name: "复核.pptx", content: "# 甲 & 乙\n- 描述 <明细>\n---\n# 待核实\n• 文件未提供"))

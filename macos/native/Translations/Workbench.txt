@@ -1,0 +1,241 @@
+办公费|Office expenses|Gastos de oficina
+业务推广费|Promotion|Promoción comercial
+业务招待费|Business entertainment|Atenciones a clientes
+差旅费|Travel|Viajes
+交通费用|Transport|Transporte
+待分类|Uncategorized|Sin categoría
+其他|Other|Otros
+待复核|Pending review|Por revisar
+已复核|Reviewed|Revisada
+未核对|Unchecked|Sin cotejar
+已核对|Checked|Cotejada
+AI 已整理，待复核|AI processed · Pending review|Procesada por IA · Por revisar
+缺电子原件|Digital original missing|Falta el original digital
+待补金额|Amount missing|Falta el importe
+复核发票|Review invoice|Revisar factura
+手工登记|Enter manually|Registrar manualmente
+销售方|Seller|Vendedor
+开票日期|Issue date|Fecha de emisión
+金额（元）|Amount (CNY)|Importe (CNY)
+发票号码|Invoice number|Número de factura
+费用类别|Expense category|Categoría de gasto
+摘要|Summary|Resumen
+查看识别文字|View extracted text|Ver texto extraído
+报销批次与文件夹|Batches and folders|Lotes y carpetas
+编辑文件夹|Edit folder|Editar carpeta
+批次或文件夹名称|Batch or folder name|Nombre del lote o carpeta
+所在位置|Location|Ubicación
+全部发票（根目录）|All invoices (root)|Todas las facturas (raíz)
+这里已有同名文件夹。|This folder name is in use.|Ya existe una carpeta con ese nombre.
+创建|Create|Crear
+已选 %lld 个文件夹|%lld folders selected|%lld carpetas seleccionadas
+导入发票…|Import invoices…|Importar facturas…
+在工作台打开|Open in workbench|Abrir en el panel de facturas
+问小秘书|Ask assistant|Consultar al asistente
+新建批次|New batch|Nuevo lote
+新建文件夹…|New folder…|Nueva carpeta…
+删除所选文件夹|Delete selected folders|Eliminar carpetas seleccionadas
+新建子文件夹…|New subfolder…|Nueva subcarpeta…
+重命名或移动…|Rename or move…|Renombrar o mover…
+删除文件夹…|Delete folder…|Eliminar carpeta…
+删除 %lld 个文件夹…|Delete %lld folders…|Eliminar %lld carpetas…
+删除 %lld 张发票？|Delete %lld invoices?|¿Eliminar %lld facturas?
+删除 %lld 个文件夹及其中 %lld 张发票？|Delete %lld folders and %lld invoices inside?|¿Eliminar %lld carpetas y sus %lld facturas?
+（含子文件夹）|(including subfolders)|(incluye subcarpetas)
+以后自动分类时会按需重建标准分类目录。|Default category folders are recreated as needed during automatic filing.|La clasificación automática volverá a crear las carpetas predeterminadas cuando sea necesario.
+仅删除工作台记录，磁盘上的原件会保留。|Only workbench records will be deleted. Originals stay on disk.|Solo se eliminarán los registros del panel. Los originales se conservarán en el disco.
+筛选结果|Results|Resultados
+当前范围|Current scope|Ámbito actual
+已选择|Selected|Selección
+张|invoices|facturas
+· %lld 张待补金额|· %lld missing amounts|· %lld sin importe
+· 共 %lld 张|· %lld total|· %lld en total
+取消全选|Deselect all|Deseleccionar todo
+反选|Invert selection|Invertir selección
+批量操作|Batch actions|Acciones en lote
+完成|Done|Listo
+导入发票|Import invoices|Importar facturas
+AI 复核|AI review|Revisión con IA
+导出|Export|Exportar
+多选|Select multiple|Selección múltiple
+切换原件预览|Toggle preview|Mostrar u ocultar vista previa
+搜索商户、票号、日期或金额|Search merchant, number, date or amount|Buscar comercio, número, fecha o importe
+筛选|Filter|Filtrar
+全部|All|Todas
+组合筛选|Advanced filters|Filtros avanzados
+重置筛选|Reset filters|Restablecer filtros
+编辑|Edit|Editar
+移到|Move to|Mover a
+删除所选发票|Delete selected invoices|Eliminar facturas seleccionadas
+暂无匹配的发票|No matching invoices|No hay facturas coincidentes
+导入 PDF、图片或 Word 文件，或调整筛选条件。|Import PDFs, images or Word files, or adjust filters.|Importa archivos PDF, imágenes o documentos de Word, o ajusta los filtros.
+暂无原件|No original|Sin original
+已选 %lld 张|%lld selected|%lld seleccionadas
+%lld 张|%lld invoices|%lld facturas
+原件预览|Preview|Vista previa
+取消选择这张|Deselect this invoice|Deseleccionar esta factura
+选择这张|Select this invoice|Seleccionar esta factura
+完成多选|Finish selecting|Finalizar selección
+AI 复核…|AI review…|Revisión con IA…
+补识别原件…|Rescan originals…|Volver a leer originales…
+生成汇总报告…|Create summary report…|Crear informe…
+撤销核对|Mark unchecked|Deshacer cotejo
+标为已核对|Mark checked|Marcar como cotejada
+存入工作区…|Save to workspace…|Guardar en el espacio de trabajo…
+删除发票…|Delete invoice…|Eliminar factura…
+删除 %lld 张发票…|Delete %lld invoices…|Eliminar %lld facturas…
+汇总报告…|Summary report…|Informe…
+明细 Excel（保存到工作区）|Excel details (save to workspace)|Detalle en Excel (guardar en el espacio de trabajo)
+明细 CSV…|Invoice details (CSV)…|Detalle en CSV…
+即将使用 AI 复核以下的 %lld 张发票，确定吗？|Review these %lld invoices with AI?|¿Revisar estas %lld facturas con IA?
+复核需要将勾选票据的识别文字发送至所选 AI 服务。|The extracted text of selected invoices will be sent to the chosen AI service.|Se enviará el texto extraído de las facturas seleccionadas al servicio de IA elegido.
+同时附带报销规则。|Reimbursement rules will be included.|Se incluirán las reglas de reembolso.
+不附带报销规则。|Reimbursement rules will not be included.|No se incluirán las reglas de reembolso.
+开始复核|Start review|Iniciar revisión
+规则类型|Rule type|Tipo de regla
+AI 参考|AI guidance|Guía para la IA
+自动归档|Auto-filing|Archivo automático
+AI 复核时参考以下规则|Use these rules for AI review|Usar estas reglas en la revisión con IA
+导入规则…|Import rules…|Importar reglas…
+保存规则|Save rules|Guardar reglas
+规则已保存|Rules saved|Reglas guardadas
+规则仅用于辅助分类，费用用途和报销资格需要人工确认。|Rules help classify expenses. Check their purpose and eligibility manually.|Las reglas ayudan a clasificar los gastos. Comprueba su finalidad y si son reembolsables.
+当前文件夹|Current folder|Carpeta actual
+小秘书选票|Assistant selection|Selección del asistente
+切换到当前文件夹|Switch to current folder|Cambiar a la carpeta actual
+金额，如 49.63|Amount, e.g. 49.63|Importe, p. ej. 49.63
+日期，如 12-19（可选）|Date, e.g. 12-19 (optional)|Fecha, p. ej. 12-19 (opcional)
+清空条件|Clear filters|Borrar filtros
+可用 macOS 听写输入金额。请按票号确认同金额的发票。|Use macOS Dictation for amounts. Check invoice numbers if amounts match.|Puedes dictar los importes con macOS. Si coinciden, comprueba los números de factura.
+已核对 · 撤销|Checked · Undo|Cotejada · Deshacer
+确认|Confirm|Confirmar
+没有匹配记录|No matching records|No hay registros coincidentes
+正在停止…|Stopping…|Deteniendo…
+查看 %lld 笔失败明细|View %lld failures|Ver %lld errores
+查看汇总归档|View saved reports|Ver informes guardados
+自动归档规则…|Auto-filing rules…|Reglas de archivo automático…
+自动收票与历史补扫…|Invoice inbox and backfill…|Recepción y revisión de archivos anteriores…
+查看失败明细…|View errors…|Ver errores…
+更多操作|More actions|Más acciones
+平铺所有发票|Flat list|Lista sin grupos
+月份 → 费用类别|Month → Category|Mes → Categoría
+商户 → 月份 → 费用类别|Merchant → Month → Category|Comercio → Mes → Categoría
+按勾选顺序分层|Group in selection order|Agrupar por orden de selección
+平铺或按多级分组浏览|Browse as a list or nested groups|Ver como lista o grupos anidados
+分组方式|Group by|Agrupar por
+返回上级分组|Up one group|Volver al grupo anterior
+全部分组|All groups|Todos los grupos
+多选这组发票|Select this group|Seleccionar este grupo
+最近一次任务的失败明细|Errors from the last task|Errores de la última tarea
+月份|Month|Mes
+日期|Date|Fecha
+商户|Merchant|Comercio
+开始日期|Start date|Fecha inicial
+结束日期|End date|Fecha final
+金额下限|Minimum|Mínimo
+不限|Any|Sin límite
+金额上限|Maximum|Máximo
+只看待补金额|Missing amounts only|Solo sin importe
+核对状态|Check status|Estado de cotejo
+复核状态|Review status|Estado de revisión
+电子原件|Digital original|Original digital
+有原件|Available|Disponible
+缺原件|Missing|Falta original
+重置|Reset|Restablecer
+应用筛选|Apply filters|Aplicar filtros
+补识别原件|Rescan originals|Volver a leer originales
+仅在本机重新提取原件文字、补齐空字段。已有金额、票号和分类不会被覆盖。原件内容有变化时会跳过并说明原因。|Extract text locally and fill blanks only. Existing amounts, numbers and categories are preserved. Changed originals are skipped with a reason.|Extrae texto localmente y completa campos vacíos. Conserva importes, números y categorías. Omite originales modificados e indica el motivo.
+仅选信息不全|Select incomplete|Seleccionar incompletas
+开始补识别|Rescan|Volver a leer
+结束日期不能早于开始日期。|End date must not precede start date.|La fecha final no puede ser anterior a la inicial.
+请输入有效金额，最多 2 位小数。|Enter a valid amount with up to 2 decimals.|Introduce un importe válido con hasta 2 decimales.
+金额下限不能大于上限。|The minimum cannot exceed the maximum.|El mínimo no puede superar el máximo.
+新导入的发票按顺序匹配，第一条命中即停止。指定文件夹会优先于导入位置。只改变工作台记录，不移动原件。|New invoices use the first matching rule. A specified folder takes priority over the import location. Originals stay in place.|Las facturas nuevas usan la primera regla que coincide. La carpeta indicada tiene prioridad sobre la de importación. Los originales no se mueven.
+添加规则|Add rule|Añadir regla
+试跑全部发票|Test all invoices|Probar en todas
+规则已在其他位置更新。请重新载入后再编辑。|Rules changed elsewhere. Reload before editing.|Las reglas cambiaron en otra parte. Vuelve a cargarlas antes de editar.
+有未保存的修改，切换页面前请保存。|Save changes before switching pages.|Guarda los cambios antes de cambiar de página.
+还没有自动归档规则|No auto-filing rules|No hay reglas de archivo automático
+例如：商户包含「酒店」时，将费用类别设为「差旅费」。|Example: if the merchant contains “Hotel”, use Travel.|Ejemplo: si el comercio contiene «Hotel», usar Viajes.
+已保存。后续导入将使用这些规则。|Saved. Future imports will use these rules.|Guardadas. Se usarán en las próximas importaciones.
+第 %lld 条|Rule %lld|Regla %lld
+上移|Move up|Subir
+下移|Move down|Bajar
+删除规则|Delete rule|Eliminar regla
+条件|Field|Campo
+匹配方式|Match|Coincidencia
+金额|Amount|Importe
+票号|Invoice no.|N.º de factura
+票面文字|Invoice text|Texto de factura
+文件名|File name|Nombre de archivo
+包含|Contains|Contiene
+不包含|Excludes|No contiene
+等于|Equals|Igual a
+不少于|At least|Al menos
+不高于|At most|Como máximo
+输入金额|Enter amount|Introducir importe
+输入关键词|Enter keyword|Escribir palabra clave
+类别|Category|Categoría
+不改变|Keep current|Sin cambios
+文件夹|Folder|Carpeta
+跟随分类或原位置|Use category or original location|Usar categoría o ubicación original
+原文件夹已删除|Folder deleted|Carpeta eliminada
+根目录|Root|Raíz
+试跑结果|Test results|Resultados de prueba
+命中 %lld 张，预计变更 %lld 张。试跑不会自动保存规则或修改发票。|%lld matches, %lld changes. Testing does not save rules or change invoices.|%lld coincidencias, %lld cambios. La prueba no guarda reglas ni modifica facturas.
+全选有变化的发票|Select all changes|Seleccionar todos los cambios
+第 %lld 条 · %@|Rule %lld · %@|Regla %lld · %@
+已在目标位置|Already filed|Ya archivada
+没有匹配的发票|No matching invoices|No hay coincidencias
+应用于选中的 %lld 张…|Apply to %lld selected…|Aplicar a %lld seleccionadas…
+更改选中发票的类别或位置？|Change the category or location of selected invoices?|¿Cambiar la categoría o ubicación de las facturas seleccionadas?
+确认应用|Apply|Aplicar
+规则已更改，请重新试跑。|Rules changed. Test them again.|Las reglas cambiaron. Repite la prueba.
+这会撤销这些发票的已核对标记。磁盘上的原件会保留。|These invoices will be marked unchecked. Originals stay on disk.|Estas facturas quedarán sin cotejar. Los originales se conservarán en el disco.
+未选择收票目录|No inbox folder selected|No se ha seleccionado una carpeta
+选择目录…|Choose folder…|Elegir carpeta…
+检查新发票|Check for new invoices|Buscar facturas nuevas
+间隔|Interval|Intervalo
+15 秒|15 seconds|15 segundos
+1 分钟|1 minute|1 minuto
+5 分钟|5 minutes|5 minutos
+15 分钟|15 minutes|15 minutos
+1 小时|1 hour|1 hora
+应用运行时只检查此目录中的 PDF、Word 和图片，不含子目录。仅在本机识别，不调用 AI。首次选定时跳过已有文件；恢复后会检查暂停期间的新文件。|While running, the app checks PDFs, Word files and images directly in this folder. Extraction is local, without AI. Existing files are skipped on setup; new files added while paused are checked on resume.|Mientras está abierta, la app revisa PDF, Word e imágenes de esta carpeta, sin subcarpetas. La lectura es local, sin IA. Al configurar se omiten los archivos existentes; al reanudar se revisan los nuevos.
+历史补扫|Scan existing files|Revisar archivos anteriores
+补扫包含目录中已有的文件和上次识别失败的文件。跳过重复文件、已登记票号和已从工作台删除的原件。如需恢复，请手动导入原件。|Scan existing and previously failed files. Skip duplicates, known invoice numbers and originals removed from the workbench. Reimport manually to restore.|Revisa archivos anteriores y fallidos. Omite duplicados, números registrados y originales quitados del panel. Para restaurarlos, impórtalos manualmente.
+按文件修改日期限制范围|Filter by modification date|Filtrar por fecha de modificación
+从|From|Desde
+至|To|Hasta
+立即补扫|Scan now|Revisar ahora
+每 %lld 秒|Every %lld seconds|Cada %lld segundos
+秒数|Seconds|Segundos
+秒（10–86400）|seconds (10–86400)|segundos (10–86400)
+应用间隔|Apply interval|Aplicar intervalo
+请输入 10 到 86400 之间的整数秒数。|Enter a whole number of seconds from 10 to 86400.|Introduce entre 10 y 86400 segundos sin decimales.
+预览并选取文件…|Preview and select files…|Revisar y elegir archivos…
+预览只读取文件名、修改日期和大小。只补扫勾选的文件；刷新不会自动勾选新文件。|Preview reads file names, dates and sizes only. Only checked files are scanned. Refreshing never selects new files.|La vista previa solo lee nombres, fechas y tamaños. Solo se revisan los archivos marcados. Actualizar no marca los nuevos.
+搜索文件名|Search file names|Buscar por nombre
+没有匹配的文件|No matching files|No hay archivos coincidentes
+已选 %lld 份 · 当前显示 %lld 份|%lld selected · %lld shown|%lld seleccionados · %lld visibles
+开始补扫|Scan selected files|Revisar selección
+选中的文件或目录已变化，请刷新预览后重新选择。|Selection changed. Refresh the preview and select again.|La selección cambió. Actualiza la vista previa y vuelve a elegir.
+请预览并勾选要补扫的文件。|Preview and select files to scan.|Revisa y elige los archivos.
+停止补扫|Stop scan|Detener revisión
+设为收票目录|Use as inbox|Usar como bandeja
+汇总报告|Summary report|Informe de facturas
+返回选票|Back to selection|Volver a la selección
+保存到工作区|Save to workspace|Guardar en el espacio de trabajo
+正在分析…|Analyzing…|Analizando…
+发送并预览…|Send and preview…|Enviar y previsualizar…
+预览报告|Preview report|Vista previa
+发送 %lld 张发票进行 AI 分析？|Send %lld invoices for AI analysis?|¿Enviar %lld facturas para análisis con IA?
+确认发送|Send|Enviar
+只发送所选发票的登记信息和摘要，不含原件、票面全文、工作区资料、记忆或历史对话。AI 分析仅附在报告末尾。|Only recorded fields and summaries are sent. Originals, full text, workspace files, memories and chat history are excluded. AI analysis is appended to the report.|Solo se envían los datos registrados y resúmenes, sin originales, texto completo, archivos de trabajo, memoria ni historial. El análisis se adjunta al final.
+报告名称|Report name|Nombre del informe
+搜索商户、金额或票号|Search merchant, amount or number|Buscar comercio, importe o número
+从全部文件夹增选发票|Add invoices from all folders|Añadir facturas de todas las carpetas
+已选 %lld 张 · 已知金额 ¥ %@|%lld selected · Known total ¥ %@|%lld seleccionadas · Total conocido ¥ %@
+附加 AI 分析|Add AI analysis|Añadir análisis con IA
+AI 分析一次最多支持 200 张。|AI analysis supports up to 200 invoices at a time.|Se pueden analizar hasta 200 facturas a la vez.
+汇总由本机计算，保存后在工作区的「汇总报告」中查看。|Totals are calculated locally. Saved reports appear in the workspace under 汇总报告.|Los totales se calculan localmente. Los informes se guardan en la carpeta 汇总报告 del espacio de trabajo.

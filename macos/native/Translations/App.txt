@@ -1,0 +1,166 @@
+发票小秘书|Invoice Assistant|Asistente de facturas|发票 Assistant
+小秘书|Assistant|Asistente|小 Assistant
+发票工作台|Invoices|Facturas|发票 Desk
+逐笔核对|Reconcile|Cotejar|逐笔 Check
+报销规则|Expense rules|Reglas de gastos|报销 Rules
+AI 设置|AI settings|Ajustes de IA|AI 设置
+个性化设置|Personalization|Personalización|个性化 Settings
+检查更新|Check for updates|Buscar actualizaciones|检查 Updates
+前往|Go|Ir|Go to
+显示发票小秘书|Show Invoice Assistant|Mostrar el asistente|显示 Invoice Assistant
+退出发票小秘书|Quit Invoice Assistant|Salir del asistente|退出 Invoice Assistant
+查看可用更新|View available update|Ver actualización disponible|查看 Update
+自动收票设置…|Inbox settings…|Ajustes de recepción…|收票 Settings…
+自动收票|Watch inbox|Recepción automática|自动 Inbox
+立即扫描收票目录|Scan inbox now|Escanear la carpeta ahora|立即 Scan 收票目录
+在菜单栏显示发票小秘书|Show Invoice Assistant in the menu bar|Mostrar el asistente en la barra de menús|在 Menu Bar 显示小秘书
+登录 Mac 时自动打开|Open at login|Abrir al iniciar sesión|登录 Mac 时自动 Open
+在系统设置中允许登录项|Allow in System Settings|Permitir en Ajustes del Sistema
+菜单栏可随时打开工作台、暂停收票或手动扫描。关闭窗口后仍可使用；按 ⌘Q 完全退出。|Open Invoices, pause collection or scan from the menu bar, even with the window closed. Press ⌘Q to quit.|Abre Facturas, pausa la recepción o escanea desde la barra de menús, incluso con la ventana cerrada. Pulsa ⌘Q para salir.
+更改自动保存|Changes saved automatically|Guardado automático|自动 Save
+使用指南|User guide|Guía de uso|使用 Guide
+设置项目|Settings|Ajustes
+外观与操作|Appearance & controls|Aspecto y controles|外观 & Controls
+工具与审批|Tools & permissions|Herramientas y permisos|工具 & Approvals
+外观|Appearance|Aspecto
+界面语言|Interface language|Idioma de la interfaz|界面 Language
+显示模式|Appearance|Modo de pantalla|显示 Mode
+跟随系统|System|Sistema|跟随 System
+浅色|Light|Claro
+深色|Dark|Oscuro
+强调色|Accent color|Color de acento|Accent 色
+蓝色|Blue|Azul
+青色|Teal|Turquesa
+紫色|Purple|Morado
+粉色|Pink|Rosa
+绿色|Green|Verde
+橙色|Orange|Naranja
+正文字号|Text size|Tamaño de texto|正文 Size
+%lld 磅|%lld pt|%lld pt
+发票金额   ¥ 1,234.56|Invoice amount   ¥ 1,234.56|Importe de factura   ¥ 1,234.56|发票 Amount   ¥ 1,234.56
+启动和快捷键|Startup & shortcuts|Inicio y atajos|启动 & Shortcuts
+启动时打开|Open at launch|Abrir al iniciar|启动时 Open
+显示对话列表|Show conversation list|Mostrar conversaciones|显示 Chat 列表
+按 Enter 发送，按 Shift + Enter 换行|Enter to send, Shift + Enter for a new line|Enter para enviar y Shift + Enter para una línea nueva
+始终可用 ⌘ + Enter 发送。中文输入法选词时不会发送。|⌘ + Enter always sends, except when selecting an input suggestion.|⌘ + Enter envía el mensaje salvo al elegir una sugerencia de escritura.
+通知与免打扰|Notifications & quiet hours|Notificaciones y silencio|通知 & Quiet Hours
+后台任务完成通知|Notify when background tasks finish|Avisar al finalizar tareas en segundo plano
+仅在窗口不在前台时提醒，不显示发票信息或对话内容。|Notifications only appear in the background and never show invoice or chat content.|Los avisos solo aparecen en segundo plano y no muestran datos de facturas ni mensajes.
+正在等待系统授权…|Waiting for permission…|Esperando autorización…
+启用免打扰时间|Enable quiet hours|Activar horario de silencio
+开始时间|Start time|Hora de inicio
+结束时间|End time|Hora de fin
+运行记录与诊断|Activity & diagnostics|Actividad y diagnóstico|运行记录 & Diagnostics
+查看运行记录与诊断|View activity and diagnostics|Ver actividad y diagnóstico
+只记录处理阶段和计数。小秘书仅在你明确要求排查日志时读取摘要。|Only stages and counts are logged. The assistant sees a summary only when you ask it to inspect the log.|Solo se registran etapas y recuentos. El asistente solo lee el resumen si se lo pides.
+称呼和回复|Names & responses|Nombres y respuestas|称呼 & Replies
+怎么称呼你|Your name|Tu nombre
+你|You|Tú
+助手名称|Assistant name|Nombre del asistente|助手 Name
+回复语言|Reply language|Idioma de respuesta|回复 Language
+回复风格|Reply style|Estilo de respuesta|回复 Style
+简明|Concise|Breve
+详细|Detailed|Detallado
+正式|Formal|Formal
+轻松|Casual|Informal
+优先列清单|Lists first|Listas primero
+记忆与指令|Memory & instructions|Memoria e instrucciones|记忆 & Instructions
+引用长期记忆|Use saved memories|Usar la memoria guardada
+带入最近 %lld 条对话消息|Include the last %lld messages|Incluir los últimos %lld mensajes
+在本机压缩更早的对话，保留上下文|Condense older messages locally for context|Resumir los mensajes anteriores en el Mac
+设为 0 时只发送本轮消息。新的范围只限制票据列表，历史消息中可能仍有先前提到的票据。|Set to 0 to send only this message. Changing the invoice scope does not remove earlier references from chat history.|Usa 0 para enviar solo este mensaje. Cambiar el alcance no elimina del historial las referencias anteriores.
+AI 复核提示词|AI review instructions|Instrucciones de revisión con IA|AI 复核 Prompt
+补充工作台的复核要求，留空使用默认规则。|Add review instructions or leave blank for default rules.|Añade instrucciones o deja el campo vacío para usar las reglas predeterminadas.
+恢复默认|Restore defaults|Restaurar valores|恢复 Defaults
+发送给小秘书的资料|Information sent to the assistant|Información enviada al asistente|发送给 Assistant 的资料
+聊天时附带所选发票的识别文字|Include recognized text from selected invoices|Incluir el texto reconocido de las facturas seleccionadas
+附带报销规则|Include expense rules|Incluir reglas de gastos
+允许按问题自动联网搜索、读取网页|Automatically search and read the web when relevant|Buscar y leer páginas web automáticamente cuando sea pertinente
+自动从工作区查找相关资料|Find relevant workspace files automatically|Buscar archivos relevantes automáticamente
+启用后，系统会根据问题挑选工作区文件，并将相关文字发送给所选 AI。本次指定「禁止引用工作区」时不会查找。|Relevant excerpts are sent to your AI. Forbidding workspace access for a message overrides this choice.|Se enviarán extractos relevantes a la IA. Prohibir el acceso al espacio de trabajo para un mensaje anula esta opción.
+工作台的「AI 复核」需要读取票面，开始前可逐张勾选。聊天里「+」的本次指定优先。联网只使用当前输入中的查询或网址。附件和选中的工作区文件会提取文字发给 AI，不会自动加入发票库。|Select which invoices to send before starting AI review. The + menu overrides these settings for one message. Web lookup uses only queries and links in your input. Attachments are sent as text, not added to the ledger.|Elige las facturas antes de iniciar la revisión. El menú + tiene prioridad para cada mensaje. La búsqueda usa solo consultas y enlaces de tu mensaje. Los adjuntos se envían como texto y no se añaden al registro.
+需要你确认的操作|Require confirmation|Pedir confirmación|需要 Approval
+生成工作区文件|Create workspace files|Crear archivos en el espacio de trabajo
+添加长期记忆|Add saved memories|Añadir recuerdos
+应用发票分类建议|Apply suggested categories|Aplicar las categorías sugeridas
+关闭对应选项后，小秘书可直接完成该操作。修改已有文件、调整设置和归档规则仍需逐次确认。|Turn an option off to allow automatic action. Changes to existing files, settings or filing rules always require confirmation.|Desactiva una opción para permitir la acción automática. Los cambios en archivos, ajustes o reglas siempre requieren confirmación.
+生成文件|Create file|Crear archivo|生成 File
+默认格式|Default format|Formato predeterminado|默认 Format
+管理工作区与保存位置|Manage workspace and location|Gestionar el espacio de trabajo y la ubicación
+内容|Content|Contenido
+长期记忆|Saved memories|Memoria guardada|长期 Memory
+自定义指令|Custom instructions|Instrucciones personalizadas|自定义 Instructions
+重新载入|Reload|Recargar
+取消|Cancel|Cancelar
+确定|OK|Aceptar
+保存|Save|Guardar
+打开|Open|Abrir
+关闭|Close|Cerrar
+刷新|Refresh|Actualizar
+移动|Move|Mover
+删除|Delete|Eliminar
+清空|Clear|Vaciar
+全选|Select all|Seleccionar todo
+名称|Name|Nombre
+工作区|Workspace|Espacio de trabajo|工作 Space
+已保存到工作区|Saved to workspace|Guardado en el espacio de trabajo
+另存为…|Save as…|Guardar como…
+在访达中显示|Show in Finder|Mostrar en Finder
+在访达中打开|Open in Finder|Abrir en Finder
+更改位置…|Change location…|Cambiar ubicación…
+查找当前文件夹|Search this folder|Buscar en esta carpeta
+移到废纸篓|Move to Trash|Mover a la papelera|移到 Trash
+移到废纸篓？|Move to Trash?|¿Mover a la papelera?
+复制并切换|Copy and switch|Copiar y cambiar
+复制工作区并更改位置？|Copy workspace to a new location?|¿Copiar el espacio de trabajo a otra ubicación?
+上一级|Up one level|Subir un nivel
+新建文件夹|New folder|Nueva carpeta|新建 Folder
+导入文件…|Import files…|Importar archivos…|导入 Files…
+复制电子原件|Copy originals|Copiar originales
+保存明细表 Excel|Save Excel workbook|Guardar libro de Excel
+重命名…|Rename…|Renombrar…
+编辑文本…|Edit text…|Editar texto…
+移动到…|Move to…|Mover a…
+加入引用|Add reference|Añadir referencia
+请选择工作区内的目标文件夹|Choose a folder inside the workspace|Elige una carpeta del espacio de trabajo
+保存前会在同一文件夹中保留旧版副本。|A copy of the old version will be kept in this folder.|Se guardará una copia de la versión anterior en esta carpeta.
+选择发票范围|Choose invoice scope|Elegir alcance|选择 Scope
+发票范围|Invoice scope|Alcance de facturas|发票 Scope
+跟随工作台|From workbench|Del panel
+全部发票|All invoices|Todas las facturas
+指定文件夹|Folders|Carpetas
+不引用发票|No invoices|Sin facturas
+包含所选文件夹的所有子目录，重叠的发票只计算一次。|Includes all subfolders. Overlapping invoices are counted once.|Incluye subcarpetas. Cada factura se cuenta solo una vez.
+跟随工作台选中的发票。没有选择时，使用当前文件夹及子目录。|Use selected invoices, or the current folder and its subfolders if nothing is selected.|Usa las facturas seleccionadas o, si no hay selección, la carpeta actual y sus subcarpetas.
+使用整个发票库。可再通过「选择发票」缩小范围。|Use the entire ledger. Choose individual invoices to narrow the scope.|Usa todo el registro. Elige facturas individuales para acotar el alcance.
+只使用对话和你添加的资料，不附带发票库和报销规则。|Use only the conversation and added materials, without the ledger or expense rules.|Usa solo el chat y los documentos añadidos, sin registro ni reglas de gastos.
+使用整个范围|Use full scope|Usar todo el alcance
+使用此范围|Use this scope|Usar este alcance
+选择发票|Select invoices|Elegir facturas|选择 Invoices
+全选搜索结果|Select all results|Seleccionar resultados
+搜索销售方、金额、日期、票号、类别或文件名|Seller, amount, date, invoice no., category or file|Vendedor, importe, fecha, número, categoría o archivo
+当前范围内没有匹配的发票|No matching invoices in this scope|No hay coincidencias en este alcance
+一次最多指定 200 张发票。|Select up to 200 invoices at once.|Puedes elegir hasta 200 facturas.
+确认生成文件|Confirm file creation|Confirmar creación de archivo
+文件名（含扩展名）|Filename with extension|Nombre con extensión
+可以直接修改下方内容。文件将保存到工作区，遇到同名文件会自动改名。|Edit the content below. The new file will be renamed if the name is taken.|Edita el contenido abajo. Si el nombre ya existe se asignará otro.
+添加到长期记忆|Add to saved memories|Añadir a la memoria
+可修改后添加，已有的记忆将保留。|Edit before saving. Existing memories will be kept.|Edita antes de guardar. Se conservará la memoria anterior.
+添加记忆|Save memory|Guardar recuerdo
+模型|Model|Modelo
+使用 Codex 默认模型|Use Codex default|Usar el modelo predeterminado de Codex
+刷新模型列表|Refresh models|Actualizar modelos
+思考等级|Reasoning effort|Nivel de razonamiento
+工具默认|Tool default|Predeterminado
+新建工作区文件夹|New workspace folder|Nueva carpeta de trabajo
+重命名工作区项目|Rename workspace item|Renombrar elemento
+移动工作区项目|Move workspace item|Mover elemento
+编辑工作区文件|Edit workspace file|Editar archivo
+复制发票原件|Copy invoice originals|Copiar facturas originales
+调整个性化设置|Change preference|Cambiar preferencia
+新增归档规则|Add filing rule|Añadir regla de archivo
+修改归档规则|Edit filing rule|Editar regla de archivo
+删除归档规则|Delete filing rule|Eliminar regla de archivo
+核对下面的改动。只有确认后，才会在这台 Mac 上执行。|Review these changes. They will only run on this Mac after confirmation.|Revisa los cambios. Solo se aplicarán en este Mac tras tu confirmación.
+更新后全文|Updated text|Texto actualizado
+确认执行|Confirm changes|Confirmar cambios

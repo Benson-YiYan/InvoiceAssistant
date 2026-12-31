@@ -35,12 +35,14 @@ struct SecretaryNotificationPolicy {
 }
 
 enum SecretaryNotifications {
+    private static let headings = ["小秘书已回复", "AI 复核完成", "发票导入完成", "文件生成完成", "批量整理完成"]
+    @MainActor static func install() {
+        guard isApp, !invoiceLaunchCheck else { return }
+        UNUserNotificationCenter.current().delegate = InvoiceNotificationDelegate.shared
+    }
     // Never let a filename, model reply, merchant, amount or error reach the lock screen.
     static func safeTitle(_ value: String) -> String {
-        switch value {
-        case "小秘书已回复", "AI 复核完成", "发票导入完成", "文件生成完成", "批量整理完成": value
-        default: "后台任务已完成"
-        }
+        headings.first { key in key == value || ["en", "es", "en-GB"].contains { invoiceText(key, $0) == value } } ?? "后台任务已完成"
     }
 
     static var isApp: Bool { Bundle.main.bundleURL.pathExtension == "app" && Bundle.main.bundleIdentifier != nil }
@@ -60,12 +62,27 @@ enum SecretaryNotifications {
             let status = await center.notificationSettings().authorizationStatus
             guard status == .authorized || status == .provisional, shouldPost else { return }
             let content = UNMutableNotificationContent()
-            content.title = heading
-            content.body = "打开「发票小秘书」查看结果。"
+            content.title = invoiceText(heading)
+            content.body = invoiceText("打开「发票小秘书」查看结果。")
+            content.userInfo = ["page": heading == "小秘书已回复" || heading == "文件生成完成" ? WorkspacePage.assistant.rawValue : WorkspacePage.reports.rawValue]
             content.sound = .default
             let notification = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
             try? await center.add(notification)
         }
+    }
+}
+
+private final class InvoiceNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = InvoiceNotificationDelegate()
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let page = response.notification.request.content.userInfo["page"] as? String ?? WorkspacePage.reports.rawValue
+        Task { @MainActor in
+            NSApp.activate(ignoringOtherApps: true)
+            for window in NSApp.windows where window.contentView != nil { window.makeKeyAndOrderFront(nil) }
+            NotificationCenter.default.post(name: .init("ia.navigate"), object: page)
+        }
+        completionHandler()
     }
 }
 

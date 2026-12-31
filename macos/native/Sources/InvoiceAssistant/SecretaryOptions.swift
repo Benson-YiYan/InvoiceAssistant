@@ -61,7 +61,7 @@ struct InvoiceScopePicker: View {
         VStack(alignment: .leading, spacing: 15) {
             Text("选择发票范围").font(.title2.bold())
             Picker("发票范围", selection: $draft.source) {
-                ForEach(SecretaryScope.Source.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(SecretaryScope.Source.allCases, id: \.self) { Text(invoiceText($0.rawValue)).tag($0) }
             }.pickerStyle(.segmented).labelsHidden()
             Group {
                 if draft.source == .folders {
@@ -72,7 +72,7 @@ struct InvoiceScopePicker: View {
                 } else {
                     let detail = draft.source == .work ? "跟随工作台选中的发票。没有选择时，使用当前文件夹及子目录。" :
                         (draft.source == .all ? "使用整个发票库。可再通过「选择发票」缩小范围。" : "只使用对话和你添加的资料，不附带发票库和报销规则。")
-                    ContentUnavailableView(draft.source.rawValue, systemImage: draft.source == .none ? "bubble.left" : "tray.full", description: Text(detail))
+                    ContentUnavailableView(invoiceText(draft.source.rawValue), systemImage: draft.source == .none ? "bubble.left" : "tray.full", description: Text(invoiceText(detail)))
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             let items = draft.resolve(book: book, work: work)
@@ -162,6 +162,7 @@ struct SecretaryTurn {
     var attachmentText = ""
     var webText = ""
     var preferences = SecretaryPreferences()
+    var operationContext = ""
 }
 
 struct SecretaryPreferences {
@@ -174,6 +175,8 @@ struct SecretaryPreferences {
     var reviewPrompt = ""
     var historyTurns = 12
     var autoWeb = false
+    var autoWorkspace = false
+    var compressHistory = true
     var includeOCR = true
     var includeRules = true
     var includeMemory = true
@@ -193,9 +196,16 @@ struct SecretaryPreferences {
         style = string("style", "简明")
         instructions = string("instructions")
         memory = string("memory")
+        if d === UserDefaults.standard {
+            let notes = SecretaryNotes.current()
+            memory = notes.memory
+            instructions = notes.instructions
+        }
         reviewPrompt = string("reviewPrompt")
         historyTurns = min(40, max(0, (d.object(forKey: "ia.historyTurns") as? Int) ?? 12))
         autoWeb = bool("autoWeb", false)
+        autoWorkspace = bool("autoWorkspace", false)
+        compressHistory = bool("compressHistory")
         includeOCR = bool("includeOCR")
         includeRules = bool("includeRules")
         includeMemory = bool("includeMemory")
