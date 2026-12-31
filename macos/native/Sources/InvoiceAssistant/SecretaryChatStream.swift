@@ -172,6 +172,7 @@ func secretaryStreamingAPI(_ request: URLRequest, session: URLSession, settings:
 /// authoritative; incomplete blocks never execute actions or enter history.
 struct SecretaryCLIEvents {
     let codex: Bool
+    init(codex: Bool) { self.codex = codex }
     private var pending = Data()
     private var count = 0
     private(set) var raw = ""
