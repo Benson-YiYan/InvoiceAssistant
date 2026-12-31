@@ -1,3 +1,7 @@
 **/bin/
 **/obj/
 artifacts/
+macos/native/.build/
+macos/*.app/
+macos/*.pkg
+macos/SHA256.txt
