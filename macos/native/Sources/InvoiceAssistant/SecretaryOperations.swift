@@ -73,7 +73,7 @@ enum SecretaryOperations {
     private static let fileChangeWords = deletionWords + ["添加","新建","建立","创建","建个","建一个","重命名","改名","移动","移到","复制","另存","编辑","改写","修改","重写","整理","归档","move ","copy ","rename ","create ","edit ","add ","crear ","mover ","copiar ","renombrar ","editar "]
     private static let changeWords = fileChangeWords + ["分组","平铺","group by","agrupar","设为","设置为","调成","调整","调大","调小","换成","改成","改为","打开","关闭","启用","禁用","切换","隐藏","显示","新增","更新","set ","change ","cambiar "]
     private static func requestingChange(_ question: String) -> Bool {
-        !contains(question, ["不要","不用","别删","别动","禁止","不允许","只读","怎么","如何","能不能","do not ","don't ","how to ","cómo ","no borres","no elimines"])
+        !contains(question, ["不要","不用","不删","不移","不改","不编","不复","不调","不设","别","勿","无需","禁止","不允许","只读","怎么","如何","能不能","do not ","don't ","without deleting","without removing","without changing","how to ","cómo ","no borrar","no eliminar","no borres","no elimines","sin eliminar","sin borrar"])
     }
     static func context(question: String, modes: SecretaryModes, book: Ledger) -> String {
         var info = [String:Any]()

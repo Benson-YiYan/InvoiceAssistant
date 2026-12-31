@@ -173,7 +173,7 @@ struct InvoiceUninstallPlan: Equatable {
             // Preserve legacy notes and the workspace location even when
             // clearing preferences; they belong to the user's own documents.
             guard !keepPreferences else { return false }
-            if key.hasPrefix("ia.apiRates.v1.") || key.hasPrefix("ia.notifications.") || key.hasPrefix("ia.update.") { return true }
+            if key.hasPrefix("ia.apiRates.v1.") || key.hasPrefix("ia.notifications.") || key.hasPrefix("ia.update.") || key.hasPrefix("ia.approveOperation.") || key.hasPrefix("ia.onboarding.") { return true }
             return ["ia.appearance", "ia.tint", "ia.bodySize", "ia.startPage", "ia.enter", "ia.showChats",
                     "ia.assistantName", "ia.userName", "ia.language", "ia.style", "ia.historyTurns", "ia.autoWeb",
                     "ia.interfaceLanguage", "ia.autoWorkspace", "ia.compressHistory", "ia.includeOCR", "ia.includeRules",

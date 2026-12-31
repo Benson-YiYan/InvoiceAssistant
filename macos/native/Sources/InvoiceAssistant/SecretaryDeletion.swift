@@ -47,7 +47,10 @@ extension Store {
     func restoreSecretaryDeletion(_ id: String) throws {
         guard !blocked, !busy, !scanRunning,
               let batch = try secretaryDeletedBatches().first(where: { $0.id == id }) else { throw SecretaryOperations.stale }
-        guard !batch.rows.isEmpty, batch.rows.allSatisfy({ row in !book.rows.contains(where: { $0.id == row.id }) && !duplicate(row, book.rows) }) else {
+        guard !batch.rows.isEmpty, batch.rows.allSatisfy({ row in
+            !book.rows.contains(where: { $0.id == row.id }) && !duplicate(row, book.rows) &&
+            (batch.hashes[row.id].map { !book.hashes.values.contains($0) } ?? true)
+        }) else {
             throw SecretaryFileError("账本已含相同票据，请先核对重复记录；本批未恢复。")
         }
         let file = secretaryRecoveryFolder.appendingPathComponent(batch.id + ".json")
@@ -58,9 +61,10 @@ extension Store {
         next.checked.formUnion(batch.checked)
         next.hashes.merge(batch.hashes) { current, _ in current }
         next.removedHashes = (next.removedHashes ?? []).subtracting(batch.hashes.values)
-        try FileManager.default.moveItem(at: file, to: restored)
-        do { try commitLedger(next) }
-        catch { try? FileManager.default.moveItem(at: restored, to: file); throw error }
+        // Commit first: a crash must never hide the only restorable copy.
+        // A left-over backup is harmless; duplicate checks prevent replay.
+        try commitLedger(next)
+        try? FileManager.default.moveItem(at: file, to: restored)
     }
 }
 
@@ -95,7 +99,10 @@ struct SecretaryDeletionRecoveryView: View {
         }.padding(22).frame(width: 620, height: 450).onAppear { load() }
     }
     private func load() {
-        do { batches = try store.secretaryDeletedBatches(); error = "" }
+        do {
+            batches = try store.secretaryDeletedBatches().filter { batch in !batch.rows.allSatisfy { store.book.rows.contains($0) } }
+            error = ""
+        }
         catch { self.error = error.localizedDescription }
     }
 }

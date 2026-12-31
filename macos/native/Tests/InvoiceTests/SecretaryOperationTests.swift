@@ -72,6 +72,9 @@ final class SecretaryOperationTests: XCTestCase {
         XCTAssertThrowsError(try SecretaryOperations.parse(["kind":"deleteInvoices", "ids":["r","other"]], modes: .init(), rowIDs: ["r"]))
         let op = try SecretaryOperations.preview(.init(kind: "deleteInvoices", ids: [row.id]), book: store.book)
         XCTAssertThrowsError(try SecretaryOperations.bind(op, question: "不要删除这张发票", book: store.book, modes: .init()))
+        for question in ["请按月份分组，不删除发票记录", "只移动发票，不删除原件", "Group invoices without deleting records", "Agrupar facturas sin eliminar registros"] {
+            XCTAssertThrowsError(try SecretaryOperations.bind(op, question: question, book: store.book, modes: .init()))
+        }
         let message = InvoiceChatMessage(role: "assistant", text: "待执行", invoiceIDs: [row.id], snapshots: [.init(row)])
         store.book.rows[0].amount = 6
         do { _ = try await SecretaryOperations.execute(op, message: message, store: store); XCTFail("金额已改必须拒绝") }
