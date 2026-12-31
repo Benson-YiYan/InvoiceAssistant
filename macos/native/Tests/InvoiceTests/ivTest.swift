@@ -3,6 +3,15 @@ import PDFKit
 @testable import InvoiceAssistant
 
 final class InvoiceTests: XCTestCase {
+ func testChatProposalValidation() throws {
+    let answer = try parseInvoiceChatReply(#"{"message":"可以分类[mail.body]","categories":{"a":"办公费"},"action":"proof"}"#, rowIDs:["a"])
+    XCTAssertEqual(answer.message,"可以分类")
+    XCTAssertEqual(answer.categories,["a":"办公费"])
+    XCTAssertEqual(answer.action,"proof")
+    XCTAssertThrowsError(try parseInvoiceChatReply(#"{"message":"分类","categories":{"outside":"办公费"}}"#,rowIDs:["a"]))
+    XCTAssertThrowsError(try parseInvoiceChatReply(#"{"message":"分类","categories":{"a":"未知"}}"#,rowIDs:["a"]))
+    XCTAssertThrowsError(try parseInvoiceChatReply(#"{"message":"操作","categories":{},"action":"delete"}"#,rowIDs:["a"]))
+ }
  func testParsingAndDuplicate() throws {
     let r = parseInvoiceText("""
     发票号码：12345678901234567890

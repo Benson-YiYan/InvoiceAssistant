@@ -2,10 +2,10 @@ import SwiftUI
 import AppKit
 
 enum WorkspacePage: String, CaseIterable, Identifiable {
-    case reports = "发票工作台", mailAgent = "逐笔核对", mailbox = "报销规则", ai = "AI 设置", general = "检查更新"
+    case assistant = "小秘书", reports = "发票工作台", mailAgent = "逐笔核对", mailbox = "报销规则", ai = "AI 设置", general = "检查更新"
     var title: String { rawValue }
     var id: String { rawValue }
-    var icon: String { switch self { case .reports: "tray"; case .mailAgent: "checklist"; case .mailbox: "list.bullet.clipboard"; case .ai: "sparkles"; case .general: "gearshape" } }
+    var icon: String { switch self { case .assistant: "bubble.left.and.text.bubble.right"; case .reports: "tray"; case .mailAgent: "checklist"; case .mailbox: "list.bullet.clipboard"; case .ai: "sparkles"; case .general: "gearshape" } }
 }
 
 struct WorkspaceNavigationRow: View {

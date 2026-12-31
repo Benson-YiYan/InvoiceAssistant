@@ -17,12 +17,12 @@ jobs:
           swift test --package-path native
           bash native/build-pkg.sh
           codesign --verify --deep --strict 发票小秘书.app
-          mv 发票小秘书-2.0.0-arm64.pkg InvoiceAssistant-2.0.0-arm64.pkg
-          pkgutil --payload-files InvoiceAssistant-2.0.0-arm64.pkg | grep 'MacOS/InvoiceAssistant'
+          mv 发票小秘书-2.1.0-arm64.pkg InvoiceAssistant-2.1.0-arm64.pkg
+          pkgutil --payload-files InvoiceAssistant-2.1.0-arm64.pkg | grep 'MacOS/InvoiceAssistant'
           shasum -a 256 *.pkg > SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: InvoiceAssistant-2.0.0-arm64
+          name: InvoiceAssistant-2.1.0-arm64
           path: |
             macos/*.pkg
             macos/SHA256.txt

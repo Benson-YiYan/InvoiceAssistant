@@ -13,7 +13,7 @@ struct Preview:NSViewRepresentable {
 }
 struct Desktop:View {
  @StateObject var s=Store()
- @LocalState var page:WorkspacePage? = .reports
+ @LocalState var page:WorkspacePage? = .assistant
  @LocalState var folders:Set<String>=["root"]
  @LocalState var selection=Set<String>()
  @LocalState var filter="全部"
@@ -37,7 +37,7 @@ struct Desktop:View {
  HSplitView{
  VStack(alignment:.leading){
  Label("发票小秘书",systemImage:"doc.text.magnifyingglass").font(.title2.bold()).padding(.horizontal,18).padding(.top,18)
- WorkspaceNavigationList(selection:$page).frame(height:207)
+ WorkspaceNavigationList(selection:$page).frame(height:248)
  Divider()
  HStack{Text("报销批次与文件夹").font(.headline);Spacer();Button{newFolder=true}label:{Image(systemName:"folder.badge.plus")}.disabled(folders.count != 1)}.padding(.horizontal,12)
  List(selection:$folders){
@@ -48,6 +48,7 @@ struct Desktop:View {
  }.frame(minWidth:199,idealWidth:215,maxWidth:320).background(.bar)
  VStack(spacing:0){
  switch page{
+ case .assistant:InvoiceAssistantView(store:s,rows:selection.isEmpty ? all:target,scopeName:selection.isEmpty ? (s.book.folders.first{$0.id==active}?.name ?? "全部发票"):"选中的 \(target.count) 张发票",onImport:openFiles,onCheck:{page = .mailAgent})
  case .ai:AISettingsView()
  case .general:UpdateView()
  case .mailbox:rulesView
@@ -57,7 +58,7 @@ struct Desktop:View {
  if !s.note.isEmpty{Divider();HStack{if s.busy{ProgressView().controlSize(.small)};Text(s.note).lineLimit(3).textSelection(.enabled);Spacer();Button("关闭"){s.note=""}.buttonStyle(.plain)}.padding(10)}
  }.frame(maxWidth:.infinity,maxHeight:.infinity)
  }.disabled(s.busy)
- .onChange(of:folders){_,_ in selection=[];page = .reports;search="";filter="全部"}
+ .onChange(of:folders){_,_ in selection=[];search="";filter="全部"}
  .onChange(of:search){selection=[]}.onChange(of:filter){selection=[]}
  .sheet(item:$editor){row in EditView(row:row){updatedRow in
  var v=updatedRow
@@ -99,6 +100,7 @@ struct Desktop:View {
  Button("导入发票",systemImage:"square.and.arrow.down"){openFiles()}.buttonStyle(.borderedProminent).disabled(folders.count != 1)
  Button("手工登记"){editor=Invoice(id:UUID().uuidString,fileName:"纸质票据",category:"待分类",folderId:active)}.disabled(folders.count != 1)
  Button("AI 复核",systemImage:"sparkles"){reviewIDs=Set(reviewRows.map(\.id));review=true}.disabled(reviewRows.isEmpty)
+ Button("问小秘书",systemImage:"bubble.left.and.text.bubble.right"){page = .assistant}
  Menu("导出"){
  Button("支付证明单 PDF"){output(true)}
  Button("发票粘贴排版 PDF"){output(false)}
