@@ -18,7 +18,7 @@ jobs:
           swift test --package-path native
           bash native/build-pkg.sh
           codesign --verify --deep --strict 发票小秘书.app
-          lipo -verify_arch arm64 发票小秘书.app/Contents/MacOS/InvoiceAssistant
+          lipo "发票小秘书.app/Contents/MacOS/InvoiceAssistant" -verify_arch arm64
           version="$(plutil -extract CFBundleShortVersionString raw native/Info.plist)"
           name="InvoiceAssistant-$version-arm64"
           mv "发票小秘书-$version-arm64.pkg" "$name.pkg"
