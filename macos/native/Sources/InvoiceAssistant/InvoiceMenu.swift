@@ -1,6 +1,15 @@
 import SwiftUI
 import ServiceManagement
 
+/// AppKit can report the existing insertion state while SwiftUI updates the
+/// scene. Rewriting the same AppStorage value feeds back into the app graph.
+func invoiceMenuInsertionBinding(_ state: Binding<Bool>) -> Binding<Bool> {
+    Binding(get: { state.wrappedValue }, set: { value in
+        guard state.wrappedValue != value else { return }
+        state.wrappedValue = value
+    })
+}
+
 @MainActor private func activateInvoiceWindow(_ open: OpenWindowAction, page: WorkspacePage? = nil, inbox: Bool = false) {
     open(id: "main")
     NSApp.activate(ignoringOtherApps: true)

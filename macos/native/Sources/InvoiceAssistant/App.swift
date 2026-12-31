@@ -26,7 +26,9 @@ import UniformTypeIdentifiers
             }
     }.defaultSize(width: 1260, height: 800)
      .commands { InvoiceCommands(language: language) }
-    MenuBarExtra("发票小秘书", systemImage: "doc.text.magnifyingglass", isInserted: invoiceLaunchCheck ? .constant(false) : $showMenu) {
+    MenuBarExtra("发票小秘书", systemImage: "doc.text.magnifyingglass", isInserted: invoiceMenuInsertionBinding(
+        Binding(get: { invoiceLaunchCheck ? false : showMenu }, set: { if !invoiceLaunchCheck { showMenu = $0 } })
+    )) {
         InvoiceMenu(store: store).environment(\.locale, Locale(identifier: language))
     }
  }
@@ -172,6 +174,18 @@ struct Preview:NSViewRepresentable {
         print("FAIL: resources or isolated ledger"); exit(1)
     }
     print("PASS: \(visited.joined(separator: " / "))")
+    NotificationCenter.default.post(name: .init("ia.navigate"), object: WorkspacePage.assistant.rawValue)
+    try? await Task.sleep(for: .seconds(1))
+    func cpuTime() -> Double {
+        var time = timespec()
+        guard clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time) == 0 else { return 0 }
+        return Double(time.tv_sec) + Double(time.tv_nsec) / 1_000_000_000
+    }
+    let before = cpuTime()
+    try? await Task.sleep(for: .seconds(2))
+    let idleCPU = cpuTime() - before
+    guard idleCPU < 1.2 else { print("FAIL: idle interface update loop"); exit(1) }
+    print("PASS: idle CPU seconds = \(String(format: "%.3f", idleCPU)) / 2")
     exit(0)
  }
  var reviewPanel:some View{
