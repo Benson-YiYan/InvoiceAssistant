@@ -272,9 +272,9 @@ private func runInvoiceCLI(_ s:AppSettings,prompt:String,onAnswer: SecretaryAnsw
         if let effort = s.codexEffort, ["none","minimal","low","medium","high","xhigh","max"].contains(effort) {
             args += ["-c","model_reasoning_effort=\"\(effort)\""]
         }
-        if onAnswer != nil { args.append("--json") }
+        args.append("--json")
         p.arguments = args + ["--output-last-message",output.path,"-"]
-        p.standardOutput = onAnswer == nil ? FileHandle.nullDevice : sink
+        p.standardOutput = sink
     } else {
         // BensonMail DeepSeek adapter: accept only answer events from the headless runner.
         let disabled = "persistent-bash persistent-pwsh tool-fs tool-working-directory tool-bash tool-pwsh tool-fs-search tool-jobs tool-skill tool-subagent tool-subagent-fork tool-subagent-control tool-subagent-list-agents tool-workflow tool-todo tool-goal tool-web tool-plugin-manager mcp-resources plan-mode".components(separatedBy:" ")
@@ -320,9 +320,11 @@ private func runInvoiceCLI(_ s:AppSettings,prompt:String,onAnswer: SecretaryAnsw
     if s.provider == "codex" {
         guard let length = try output.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               length <= SecretaryAnswerStream.lineLimit else { throw aiError("AI 最终回复过长，请分批处理。") }
-        return try String(contentsOf:output,encoding:.utf8)
+        let result = try String(contentsOf:output,encoding:.utf8)
+        SecretaryUsage.record(s, usage: parser.usage)
+        return result
     }
-    if let text = parser.final { return text }
+    if let text = parser.final { SecretaryUsage.record(s, usage: parser.usage); return text }
     throw aiError("Harness 未返回最终结果。")
 }
 

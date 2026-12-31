@@ -210,6 +210,7 @@ private struct WorkbenchRuleRow: View {
     @LocalState private var sweep: Task<Void, Never>?
     @LocalState private var previewing = false
     @LocalState private var intervalText = ""
+    @LocalState private var removingSource = false
     private var seconds: Int? {
         guard let value = Int(intervalText.trimmingCharacters(in: .whitespacesAndNewlines)),
               InvoiceInbox.intervalRange.contains(value) else { return nil }
@@ -222,21 +223,37 @@ private struct WorkbenchRuleRow: View {
         ScrollView {
             VStack(spacing: 15) {
                 WorkspaceCard("自动收票") {
+                    if !store.watchSources.isEmpty {
+                        Picker("收票来源", selection: Binding(get: { store.watchDirectory }, set: { store.selectInbox($0) })) {
+                            ForEach(store.watchSources, id: \.directory) { source in
+                                Text(URL(fileURLWithPath: source.directory).lastPathComponent + " · " + source.directory).tag(source.directory)
+                            }
+                        }.disabled(store.scanRunning || store.busy || store.blocked || sweep != nil)
+                        HStack {
+                            Text(String(format: invoiceText("已添加 %lld 个来源，已启用 %lld 个"), Int64(store.watchSources.count), Int64(store.enabledWatchSources))).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("移除来源…", role: .destructive) { removingSource = true }
+                                .disabled(disabled)
+                        }
+                    }
                     HStack {
                         Text(store.watchDirectory.isEmpty ? invoiceText("未选择收票目录") : store.watchDirectory)
                             .lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                         Spacer()
-                        Button("选择目录…") { choose() }.disabled(store.scanRunning || store.busy || store.blocked || sweep != nil)
+                        Button("添加目录…") { choose() }.disabled(store.scanRunning || store.busy || store.blocked || sweep != nil)
                     }
                     HStack {
                         Toggle("检查新发票", isOn: Binding(get: { store.watchEnabled }, set: { store.setWatchEnabled($0) }))
-                            .disabled(store.watchDirectory.isEmpty || store.blocked)
+                            .disabled(disabled)
                         Spacer()
                         Text("每 \(currentInterval) 秒").foregroundStyle(.secondary)
                     }
                     intervalControls
-                    Text("应用运行时只检查此目录中的 PDF、Word 和图片，不含子目录。仅在本机识别，不调用 AI。首次选定时跳过已有文件；恢复后会检查暂停期间的新文件。")
+                    Text("每个来源分别保存开关、检查间隔和收票记录。应用运行时按各自间隔依次检查已启用来源，不含子目录。首次添加跳过已有文件，历史文件可在下方预览补扫。")
                         .foregroundStyle(.secondary)
+                    if let checked = store.book.inbox?.lastChecked {
+                        LabeledContent("最近检查") { Text(checked, format: .dateTime.year().month().day().hour().minute().second()) }
+                    }
                 }
                 WorkspaceCard("历史补扫") {
                     Text("补扫包含目录中已有的文件和上次识别失败的文件。跳过重复文件、已登记票号和已从工作台删除的原件。如需恢复，请手动导入原件。")
@@ -264,6 +281,12 @@ private struct WorkbenchRuleRow: View {
         .onAppear { intervalText = String(currentInterval) }
         .onChange(of: currentInterval) { _, value in intervalText = String(value) }
         .onChange(of: store.watchDirectory) { _, _ in intervalText = String(currentInterval); previewing = false }
+        .alert("移除此收票来源？", isPresented: $removingSource) {
+            Button("取消", role: .cancel) {}
+            Button("移除来源", role: .destructive) { store.removeInbox(store.watchDirectory) }
+        } message: {
+            Text(store.watchDirectory + "\n" + invoiceText("只停止监控此目录，原目录、发票原件和已导入的记录都会保留。"))
+        }
         .sheet(isPresented: $previewing) {
             if let inbox = store.book.inbox {
                 WorkbenchInboxPreviewSheet(store: store, inbox: inbox, dates: useDates ? range : nil) { picked in

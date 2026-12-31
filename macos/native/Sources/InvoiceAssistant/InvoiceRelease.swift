@@ -3,12 +3,17 @@ import Foundation
 
 /// A package is trusted only after matching both the release metadata and
 /// the bytes of the download. Never derive an installer path from a tag.
-struct InvoiceRelease: Equatable, Sendable {
+struct InvoiceRelease: Equatable, Codable, Sendable {
     let version: String
     let url: URL
     let digest: String
     let size: Int64
     let notes: String
+    var assetID: Int64? = nil
+    var apiDownloadURL: URL? {
+        guard let assetID, assetID > 0 else { return nil }
+        return URL(string: "https://api.github.com/repos/Benson-YiYan/InvoiceAssistant/releases/assets/\(assetID)")
+    }
     var name: String { "InvoiceAssistant-\(version)-arm64.pkg" }
     static let api = URL(string: "https://api.github.com/repos/Benson-YiYan/InvoiceAssistant/releases?per_page=100")!
     private static let prefix = "https://github.com/Benson-YiYan/InvoiceAssistant/releases/download/"
@@ -35,6 +40,7 @@ struct InvoiceRelease: Equatable, Sendable {
 
     private struct FeedItem: Decodable {
         struct Asset: Decodable {
+            let id: Int64?
             let name: String
             let browser_download_url: String?
             let digest: String?
@@ -65,7 +71,7 @@ struct InvoiceRelease: Equatable, Sendable {
 
     func acceptsDownload(_ target: URL?) -> Bool {
         guard let target else { return false }
-        if target.absoluteString == url.absoluteString { return true }
+        if target.absoluteString == url.absoluteString || target == apiDownloadURL { return true }
         guard let parts = URLComponents(url: target, resolvingAgainstBaseURL: false),
               parts.scheme == "https", parts.user == nil, parts.password == nil,
               parts.port == nil, parts.fragment == nil, let host = parts.percentEncodedHost,
@@ -91,7 +97,7 @@ struct InvoiceRelease: Equatable, Sendable {
                       let size = asset.size, (1...maxSize).contains(size), let digest = asset.digest,
                       digest.range(of: #"^sha256:[0-9a-fA-F]{64}\z"#, options: .regularExpression) != nil else { continue }
                 result = Self(version: version, url: url, digest: String(digest.dropFirst(7)).lowercased(),
-                              size: size, notes: String((release.body ?? "").prefix(12_000)).trimmingCharacters(in: .whitespacesAndNewlines))
+                              size: size, notes: String((release.body ?? "").prefix(12_000)).trimmingCharacters(in: .whitespacesAndNewlines), assetID: asset.id)
             }
         }
         // Do not silently offer an older release when the newest one failed validation.
@@ -122,11 +128,16 @@ struct InvoiceRelease: Equatable, Sendable {
     }
 
     func cacheFile() throws -> URL {
+        try Self.cacheDirectory().appendingPathComponent(name)
+    }
+
+    static func cacheDirectory(create: Bool = true) throws -> URL {
         let fm = FileManager.default
-        let base = try fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let base = try fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: create)
             .resolvingSymlinksInPath()
         let dir = base.appendingPathComponent("com.benson.invoiceassistant.native.updates", isDirectory: true)
         if !fm.fileExists(atPath: dir.path) {
+            guard create else { throw Failure.cache }
             try fm.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         }
         let attrs = try fm.attributesOfItem(atPath: dir.path)
@@ -134,7 +145,87 @@ struct InvoiceRelease: Equatable, Sendable {
               attrs[.type] as? FileAttributeType == .typeDirectory,
               (attrs[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
               (attrs[.posixPermissions] as? NSNumber)?.intValue == 0o700 else { throw Failure.cache }
-        return dir.appendingPathComponent(name)
+        return dir
+    }
+}
+
+/// Only a paused URLSession transfer can be restored, and only after the fresh
+/// release feed agrees with every byte-verification field of this checkpoint.
+struct InvoiceResumeCheckpoint: Codable {
+    let release: InvoiceRelease
+    let data: Data
+    let received: Int64
+    let saved: Date
+    static let maxData = 1_048_576
+    private static let fileName = "paused-download.json"
+
+    func validated(for candidate: InvoiceRelease, now: Date = Date()) throws -> Data {
+        guard release.version == candidate.version, release.url == candidate.url,
+              release.digest == candidate.digest, release.size == candidate.size,
+              release.assetID == candidate.assetID,
+              (0...604_800).contains(now.timeIntervalSince(saved)),
+              (1...Self.maxData).contains(data.count), (0...candidate.size).contains(received),
+              let object = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+              let original = object["NSURLSessionResumeOriginalRequest"] as? Data,
+              let request = try NSKeyedUnarchiver.unarchivedObject(ofClass: NSURLRequest.self, from: original),
+              let requestURL = request.url, requestURL == candidate.url || requestURL == candidate.apiDownloadURL,
+              Self.safe(request) else { throw InvoiceRelease.Failure.invalidFile }
+        if let raw = object["NSURLSessionResumeCurrentRequest"] {
+            guard let archive = raw as? Data,
+                  let current = try NSKeyedUnarchiver.unarchivedObject(ofClass: NSURLRequest.self, from: archive),
+                  candidate.acceptsDownload(current.url), Self.safe(current) else { throw InvoiceRelease.Failure.untrusted }
+        }
+        if let name = object["NSURLSessionResumeInfoTempFileName"] {
+            guard let name = name as? String, name.hasPrefix("CFNetworkDownload_"),
+                  name == (name as NSString).lastPathComponent, name.utf8.count <= 240 else { throw InvoiceRelease.Failure.cache }
+        }
+        if let path = object["NSURLSessionResumeInfoLocalPath"] {
+            guard let path = path as? String else { throw InvoiceRelease.Failure.cache }
+            let file = URL(fileURLWithPath: path).standardizedFileURL
+            let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path + "/"
+            guard file.path == file.resolvingSymlinksInPath().path,
+                  file.path.hasPrefix(temporary), file.lastPathComponent.hasPrefix("CFNetworkDownload_") else {
+                throw InvoiceRelease.Failure.cache
+            }
+        }
+        return data
+    }
+
+    private static func safe(_ request: NSURLRequest) -> Bool {
+        request.httpMethod == "GET" && request.httpBody == nil && request.httpBodyStream == nil &&
+        !(request.allHTTPHeaderFields ?? [:]).keys.contains {
+            ["authorization", "cookie", "proxy-authorization"].contains($0.lowercased())
+        }
+    }
+
+    static func read() -> Self? {
+        guard let directory = try? InvoiceRelease.cacheDirectory(create: false) else { return nil }
+        let url = directory.appendingPathComponent(fileName)
+        guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .linkCountKey]),
+              info.isRegularFile == true, info.isSymbolicLink != true, info.linkCount == 1,
+              (info.fileSize ?? Int.max) <= 2_000_000,
+              let bytes = try? Data(contentsOf: url), let checkpoint = try? JSONDecoder().decode(Self.self, from: bytes),
+              (try? checkpoint.validated(for: checkpoint.release)) != nil else { return nil }
+        return checkpoint
+    }
+
+    func write() throws {
+        _ = try validated(for: release)
+        let file = try InvoiceRelease.cacheDirectory().appendingPathComponent(Self.fileName)
+        if FileManager.default.fileExists(atPath: file.path) {
+            let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .linkCountKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true, info.linkCount == 1 else { throw InvoiceRelease.Failure.cache }
+        }
+        try JSONEncoder().encode(self).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+
+    static func clear() {
+        guard let dir = try? InvoiceRelease.cacheDirectory(create: false) else { return }
+        let file = dir.appendingPathComponent(fileName)
+        guard let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .linkCountKey]),
+              info.isRegularFile == true, info.isSymbolicLink != true, info.linkCount == 1 else { return }
+        try? FileManager.default.removeItem(at: file)
     }
 }
 

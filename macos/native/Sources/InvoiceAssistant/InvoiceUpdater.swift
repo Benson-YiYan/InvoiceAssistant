@@ -17,6 +17,7 @@ import SwiftUI
     @Published private(set) var ready: URL?
     @Published private(set) var paused = false
     @Published private(set) var failed = false
+    @Published private(set) var installNotice = ""
     @Published private(set) var status = "从 GitHub 正式发布版本中查找 Apple 芯片安装包。"
     @Published private(set) var lastCheck: Date? = UserDefaults.standard.object(forKey: checkedKey) as? Date
     @Published var automatic: Bool = UserDefaults.standard.object(forKey: automaticKey) as? Bool ?? true {
@@ -31,12 +32,21 @@ import SwiftUI
     private var transferID: UUID?
     private var session: URLSession?
     private var resumeData: Data?
+    private var checkpointOnDisk = false
+    private var finishingTermination = false
 
-    private init() {}
+    private init() {
+        if !invoiceLaunchCheck { installNotice = InvoiceInstallReceipt.notice(current: currentVersion) }
+    }
+
+    func dismissInstallNotice() {
+        installNotice = ""
+        InvoiceInstallReceipt.clear()
+    }
 
     func start() {
         guard timer == nil else { return }
-        check(manual: false)
+        check(manual: automatic && InvoiceResumeCheckpoint.read() != nil)
         timer = Timer.scheduledTimer(withTimeInterval: 3_600, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in self?.check(manual: false) }
         }
@@ -45,6 +55,7 @@ import SwiftUI
 
     func check(manual: Bool) {
         guard !busy else { return }
+        installNotice = InvoiceInstallReceipt.notice(current: currentVersion)
         if !manual {
             guard automatic, !paused else { return }
             if let lastCheck, (0..<3_590).contains(Date().timeIntervalSince(lastCheck)) { return }
@@ -62,7 +73,7 @@ import SwiftUI
                 let now = Date()
                 lastCheck = now
                 UserDefaults.standard.set(now, forKey: Self.checkedKey)
-                if available != release { resetTransfer() }
+                if available != release { resetTransfer(clearCheckpoint: false) }
                 available = release
                 if let release {
                     let cached = await Task.detached(priority: .utility) { () -> URL? in
@@ -71,7 +82,13 @@ import SwiftUI
                     }.value
                     ready = cached
                     status = cached == nil ? "发现新版本。" : "安装包已校验，可随时安装。"
-                } else { status = "当前已是最新的 Mac 正式版。" }
+                    if cached == nil, let checkpoint = InvoiceResumeCheckpoint.read(),
+                       let data = try? checkpoint.validated(for: release) {
+                        resumeData = data; received = checkpoint.received; paused = true
+                        checkpointOnDisk = true
+                        status = "已恢复上次暂停的下载。点击「继续下载」后继续。"
+                    } else { InvoiceResumeCheckpoint.clear() }
+                } else { InvoiceResumeCheckpoint.clear(); status = "当前已是最新的 Mac 正式版。" }
                 InvoiceLog.record("update.completed", detail: release == nil ? "count=0" : "count=1")
             } catch {
                 if case InvoiceRelease.Failure.invalidRelease = error { available = nil; resetTransfer() }
@@ -99,7 +116,7 @@ import SwiftUI
         return try InvoiceRelease.latest(data, current: current)
     }
 
-    func download(fresh: Bool = false) {
+    func download(fresh: Bool = false, useAPI: Bool = false) {
         guard !busy, let release = available, ready == nil else { return }
         if fresh || resumeData == nil { resetTransfer() }
         let id = UUID()
@@ -124,8 +141,13 @@ import SwiftUI
                 self.downloading = false
                 switch result {
                 case .failure(let error):
-                    self.resumeData = data
-                    self.paused = data != nil
+                    self.keepCheckpoint(data, release: release)
+                    if self.resumeData == nil, !useAPI, release.apiDownloadURL != nil,
+                       self.available == release {
+                        self.download(useAPI: true)
+                        self.status = "正在通过 GitHub 官方备用下载接口重试…"
+                        return
+                    }
                     self.fail(error, stage: "download")
                 case .success(let staging):
                     await self.accept(staging: staging, release: release)
@@ -135,7 +157,12 @@ import SwiftUI
         let client = delegate.makeSession()
         let task: URLSessionDownloadTask
         if let resumeData { task = client.downloadTask(withResumeData: resumeData) }
-        else { task = client.downloadTask(with: release.url) }
+        else {
+            var request = URLRequest(url: useAPI ? (release.apiDownloadURL ?? release.url) : release.url)
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+            request.setValue("InvoiceAssistant-Mac/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+            task = client.downloadTask(with: request)
+        }
         resumeData = nil
         session = client; transfer = task
         task.resume()
@@ -150,15 +177,59 @@ import SwiftUI
         let candidate = available
         task.cancel { [weak self] data in
             Task { @MainActor [weak self] in
-                guard let self, let data, self.available == candidate, !self.busy, self.ready == nil else { return }
-                self.resumeData = data; self.paused = true
-                self.status = "下载已暂停。可在本次运行期间继续下载。"
+                guard let self, self.available == candidate, !self.busy, self.ready == nil else { return }
+                self.keepCheckpoint(data, release: candidate)
+                self.status = self.paused ? (self.checkpointOnDisk ? "下载已暂停，重新打开应用后仍可继续。" : "下载已暂停，但无法保存进度。请在本次运行期间继续下载。") : "下载已取消，可重新下载。"
             }
         }
     }
 
-    private func resetTransfer() {
-        received = 0; ready = nil; resumeData = nil; paused = false
+    /// NSApplication waits until URLSession has handed us its restart data.
+    /// This is used only for normal Quit; forced process termination cannot be
+    /// intercepted by an application.
+    func prepareForTermination() -> Bool {
+        if finishingTermination { return true }
+        guard downloading, let task = transfer else { return false }
+        finishingTermination = true
+        let candidate = available
+        transferID = nil; transfer = nil; downloading = false
+        session?.finishTasksAndInvalidate(); session = nil
+        task.cancel { [weak self] data in
+            Task { @MainActor [weak self] in
+                guard let self, self.finishingTermination else { return }
+                self.keepCheckpoint(data, release: candidate)
+                self.finishTermination()
+            }
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            // A broken system transfer should not prevent the user quitting.
+            self?.finishTermination()
+        }
+        return true
+    }
+
+    private func finishTermination() {
+        guard finishingTermination else { return }
+        finishingTermination = false
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
+
+    private func keepCheckpoint(_ data: Data?, release: InvoiceRelease?) {
+        resumeData = nil; paused = false; checkpointOnDisk = false
+        guard let data, let release else { InvoiceResumeCheckpoint.clear(); return }
+        let checkpoint = InvoiceResumeCheckpoint(release: release, data: data, received: min(received, release.size), saved: Date())
+        guard (try? checkpoint.validated(for: release)) != nil else { InvoiceResumeCheckpoint.clear(); return }
+        resumeData = data; paused = true
+        // A session-only continuation remains possible if this Mac cannot write
+        // the checkpoint. Never discard a valid in-memory transfer on disk error.
+        do { try checkpoint.write(); checkpointOnDisk = true }
+        catch { InvoiceResumeCheckpoint.clear() }
+    }
+
+    private func resetTransfer(clearCheckpoint: Bool = true) {
+        received = 0; ready = nil; resumeData = nil; paused = false; checkpointOnDisk = false
+        if clearCheckpoint { InvoiceResumeCheckpoint.clear() }
     }
 
     private func accept(staging: URL, release: InvoiceRelease) async {
@@ -179,6 +250,7 @@ import SwiftUI
                 return destination
             }.value
             received = release.size; ready = file
+            InvoiceResumeCheckpoint.clear()
             status = "安装包已通过 SHA-256 校验。可以现在安装，也可稍后回到这里安装。"
             InvoiceLog.record("download.completed")
         } catch { resetTransfer(); fail(error, stage: "download") }
@@ -210,6 +282,7 @@ import SwiftUI
                 let installer = URL(fileURLWithPath: "/System/Library/CoreServices/Installer.app", isDirectory: true)
                 _ = try await NSWorkspace.shared.open([file], withApplicationAt: installer, configuration: .init())
                 try InvoiceUpdateRelaunch.schedule(version: release.version)
+                InvoiceInstallReceipt.begin(target: release.version, previous: currentVersion)
                 InvoiceLog.record("install.opened")
                 NSApp.terminate(nil)
             } catch { fail(InvoiceRelease.Failure.install, stage: "install") }
@@ -224,6 +297,44 @@ import SwiftUI
         else { detail = "code=\((error as NSError).code)" }
         InvoiceLog.record(stage + ".failed", detail: detail)
     }
+}
+
+struct InvoiceInstallReceipt: Codable {
+    let target: String
+    let previous: String
+    let started: Date
+    var finished = false
+    static let key = "ia.update.installReceipt"
+
+    static func begin(target: String, previous: String) {
+        store(Self(target: target, previous: previous, started: Date()))
+    }
+    private static func store(_ receipt: Self) {
+        guard let data = try? JSONEncoder().encode(receipt), data.count <= 2_048 else { return }
+        UserDefaults.standard.set(data, forKey: key)
+        UserDefaults.standard.synchronize()
+    }
+    static func markFinished(target: String) {
+        guard var receipt = read(), receipt.target == target else { return }
+        receipt.finished = true; store(receipt)
+    }
+    static func read() -> Self? {
+        guard let data = UserDefaults.standard.data(forKey: key), data.count <= 2_048,
+              let value = try? JSONDecoder().decode(Self.self, from: data),
+              InvoiceRelease.versionNumbers(value.target) != nil,
+              InvoiceRelease.versionNumbers(value.previous) != nil else { return nil }
+        return value
+    }
+    static func notice(current: String) -> String { read()?.message(current: current) ?? "" }
+    func message(current: String, now: Date = Date()) -> String {
+        guard let installed = InvoiceRelease.versionNumbers(current), let expected = InvoiceRelease.versionNumbers(target) else { return "" }
+        if !installed.lexicographicallyPrecedes(expected) { return invoiceText("上次更新已完成，当前版本：") + " " + current }
+        if finished || now.timeIntervalSince(started) >= 1_800 {
+            return invoiceText("上次更新未完成，可能已取消或安装失败。当前版本：") + " " + current + invoiceText("。可以重新安装已保留的安装包。")
+        }
+        return invoiceText("上次安装尚未确认完成，系统安装器可能仍在运行。当前版本：") + " " + current
+    }
+    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
 }
 
 /// A second instance of this exact executable only waits for the system
@@ -257,6 +368,7 @@ enum InvoiceUpdateRelaunch {
         let deadline = ProcessInfo.processInfo.systemUptime + 1_800
         while ProcessInfo.processInfo.systemUptime < deadline {
             if kill(parent, 0) == -1, errno == ESRCH, installedVersionIsReady(args[2]) {
+                InvoiceInstallReceipt.markFinished(target: args[2])
                 let open = Process()
                 open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
                 open.arguments = [app.path]
@@ -265,6 +377,7 @@ enum InvoiceUpdateRelaunch {
             }
             Thread.sleep(forTimeInterval: 2)
         }
+        InvoiceInstallReceipt.markFinished(target: args[2])
         exit(0)
     }
 

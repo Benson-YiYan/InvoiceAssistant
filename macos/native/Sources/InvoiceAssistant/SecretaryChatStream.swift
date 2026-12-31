@@ -177,6 +177,7 @@ struct SecretaryCLIEvents {
     private var count = 0
     private(set) var raw = ""
     private(set) var final: String?
+    private(set) var usage: [String: Any]?
     mutating func consume(_ bytes: Data, eof: Bool = false) throws {
         count += bytes.count
         guard count <= SecretaryAnswerStream.totalLimit else { throw aiError("AI 启动器输出过大，已停止。") }
@@ -193,6 +194,9 @@ struct SecretaryCLIEvents {
         guard let row = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
               let type = row["type"] as? String, row["truncated"] as? Bool != true else { return }
         if codex {
+            if type == "turn.completed", let value = row["usage"] as? [String: Any] {
+                usage = value; return
+            }
             guard ["item.started", "item.updated", "item.completed"].contains(type),
                   let item = row["item"] as? [String: Any], item["type"] as? String == "agent_message",
                   let text = item["text"] as? String, !text.isEmpty else { return }
@@ -200,7 +204,7 @@ struct SecretaryCLIEvents {
             if type == "item.completed" { final = text }
         } else if let text = row["text"] as? String {
             if type == "text" { raw += text }
-            if type == "final" { raw = text; final = text }
+            if type == "final" { raw = text; final = text; usage = row["usage"] as? [String: Any] }
         }
     }
 }

@@ -772,7 +772,7 @@ struct InvoiceAssistantView: View {
                     }
                 }
                 let labels = [summary] + params.modeLabels + (earlier.isEmpty ? [] : [invoiceText("含早期对话节选")])
-                let fileOperation = reply.operation.map { !$0.kind.hasSuffix("Rule") && $0.kind != "setting" } ?? false
+                let fileOperation = reply.operation.map { SecretaryOperations.isWorkspaceOperation($0.kind) } ?? false
                 let usedWorkspace = !params.references.isEmpty || fileOperation || turn.operationContext.contains("工作区项目")
                 let userMessage = InvoiceChatMessage(role:"user", text:input, files:names,
                     context:labels.joined(separator: " · "), usedWorkspace:usedWorkspace)
@@ -790,6 +790,11 @@ struct InvoiceAssistantView: View {
                 // workspace switched while this question was being answered.
                 guard chatID == origin, sheet == nil, SecretaryFiles.root == workspace.root else { return }
                 do {
+                    if let operation = reply.operation, !prefs.requiresApproval(for: operation.kind),
+                       !SecretaryPreferences().requiresApproval(for: operation.kind) {
+                        let receipt = try await SecretaryOperations.execute(operation, message: response, store: store)
+                        update(response.id) { $0.operation = nil; $0.text += "\n\n" + receipt }
+                    }
                     if !prefs.approveFile {
                         if let file = reply.file { try generate(file, message: response.id) }
                         if reply.action == "proof" || reply.action == "layout" { export(reply.action == "proof", from: response) }

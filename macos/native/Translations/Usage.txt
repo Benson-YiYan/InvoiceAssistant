@@ -1,0 +1,28 @@
+统计成功返回的 API、Codex 和 Harness 调用，含连接测试。启动器未提供的 Token 显示为未知，订阅费用不估算。|Counts successful API, Codex, and Harness calls, including connection tests. Missing token usage is shown as unknown; subscription costs are not estimated.|Cuenta las llamadas correctas de API, Codex y Harness, incluidas las pruebas. Los tokens no informados aparecen como desconocidos; no se estima el coste de suscripción.
+Token 用量未知|Token usage unknown|Uso de tokens desconocido
+已知输入|Known input|Entrada conocida
+已知输出|Known output|Salida conocida
+默认模型|Default model|Modelo predeterminado
+清空所有调用用量记录？|Clear all call usage records?|¿Borrar todos los registros de uso?
+欢迎使用发票小秘书|Welcome to Invoice Assistant|Bienvenido al asistente de facturas
+3 步开始整理发票|Start organizing invoices in 3 steps|Empieza a organizar facturas en 3 pasos
+准备发票|Prepare your invoices|Prepara tus facturas
+在发票工作台导入 PDF、图片或 Word，也可以设置多个自动收票目录。|Import PDFs, images, or Word files in Invoices, or configure several watched folders.|Importa PDF, imágenes o archivos de Word en Facturas, o configura varias carpetas de recepción.
+选择你使用的 AI|Choose your AI|Elige tu IA
+在 AI 设置中选择 API、已安装的 Codex 或 DeepSeek Harness，保存后可测试连接。|In AI settings, choose an API, installed Codex, or DeepSeek Harness. Save, then test the connection.|En Ajustes de IA, elige una API, Codex instalado o DeepSeek Harness. Guarda y prueba la conexión.
+和小秘书一起核对|Review with your assistant|Revisa con tu asistente
+用输入框的「+」选择发票范围、附件和工作区资料，核对金额、分类，再生成报销资料。|Use + beside the message box to choose invoices, attachments, and workspace references, review amounts and categories, then create reimbursement documents.|Usa + junto al mensaje para elegir facturas, adjuntos y referencias, revisar importes y categorías, y crear documentos de reembolso.
+需要时可从「帮助」菜单重新打开这份指南。|You can reopen this guide from the Help menu.|Puedes volver a abrir esta guía desde Ayuda.
+稍后再说|Maybe later|Más tarde
+先设置 AI|Set up AI first|Configurar primero la IA
+开始使用|Get started|Empezar
+开始使用指南|Getting started guide|Guía de inicio
+收票目录状态|Watched folder status|Estado de las carpetas
+正在自动收票|Watching for invoices|Buscando facturas automáticamente
+自动收票已暂停|Automatic collection paused|Recepción automática en pausa
+检查间隔|Check interval|Intervalo de comprobación
+最近检查|Last checked|Última comprobación
+尚未检查|Not checked yet|Sin comprobar
+秒|seconds|segundos
+打开收票目录|Open watched folder|Abrir carpeta de recepción
+查看收票设置|View collection settings|Ver ajustes de recepción

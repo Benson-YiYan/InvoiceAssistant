@@ -131,6 +131,83 @@ final class WorkbenchAutomationTests: XCTestCase {
         XCTAssertThrowsError(try ledger.acceptInvoice(other, hash: "ghi", folder: "root", scanning: true))
     }
 
+    func testMultiSourceMigrationKeepsIndependentBaselinesAndSelectedSource() throws {
+        let first = InvoiceFileStamp(modified: Date(timeIntervalSince1970: 100), size: 10, created: nil)
+        let second = InvoiceFileStamp(modified: Date(timeIntervalSince1970: 200), size: 20, created: nil)
+        var ledger = Ledger()
+        ledger.inbox = InvoiceInbox(directory: "/one", enabled: true, interval: 15, seen: ["same.pdf": first])
+        XCTAssertEqual(ledger.watchSources.count, 1)
+        ledger.storeInbox(InvoiceInbox(directory: "/two", interval: 300, seen: ["same.pdf": second]), selecting: true)
+        XCTAssertEqual(ledger.watchSources.map(\.directory), ["/one", "/two"])
+        XCTAssertEqual(ledger.inbox?.directory, "/two")
+        var a = try XCTUnwrap(ledger.watchSources.first)
+        a.lastChecked = Date(timeIntervalSince1970: 300)
+        ledger.storeInbox(a)
+        XCTAssertEqual(ledger.inbox?.directory, "/two")
+        XCTAssertEqual(ledger.watchSources[0].seen["same.pdf"], first)
+        XCTAssertEqual(ledger.watchSources[1].seen["same.pdf"], second)
+        let loaded = try JSONDecoder().decode(Ledger.self, from: JSONEncoder().encode(ledger))
+        XCTAssertEqual(loaded.watchSources, ledger.watchSources)
+        ledger.removeInbox("/two")
+        XCTAssertEqual(ledger.inbox?.directory, "/one")
+        ledger.removeInbox("/one")
+        XCTAssertTrue(ledger.watchSources.isEmpty)
+        XCTAssertNil(ledger.inbox)
+        XCTAssertEqual(ledger.inboxes, [])
+    }
+
+    func testHistoricalPreviewNeverCrossesSourcesOrAcceptsChangedFiles() throws {
+        let stamp = InvoiceFileStamp(modified: Date(timeIntervalSince1970: 100), size: 10, created: nil)
+        let a = InvoiceInbox(directory: "/one"), b = InvoiceInbox(directory: "/two")
+        let preview = InvoiceInboxPreview(directory: a.directory, files: ["same.pdf": stamp])
+        XCTAssertEqual(try preview.checkedURLs(in: a, listing: preview.files).map(\.path), ["/one/same.pdf"])
+        XCTAssertThrowsError(try preview.checkedURLs(in: b, listing: preview.files))
+        XCTAssertThrowsError(try preview.checkedURLs(in: a, listing: [:]))
+        let other = InvoiceInboxPreview(directory: b.directory, files: preview.files)
+        XCTAssertTrue(other.retainedSelection(preview, selected: ["same.pdf"]).isEmpty)
+        let refreshed = InvoiceInboxPreview(directory: a.directory, files: ["same.pdf": stamp, "new.pdf": stamp])
+        XCTAssertEqual(refreshed.retainedSelection(preview, selected: ["same.pdf"]), ["same.pdf"])
+        XCTAssertTrue(InvoiceInboxPreview(directory: a.directory, files: [:]).retainedSelection(preview, selected: ["same.pdf"]).isEmpty)
+        XCTAssertEqual(InvoiceInbox(directory: "/one", interval: 1).safeInterval, 10)
+        XCTAssertEqual(InvoiceInbox(directory: "/one", interval: 100_000).safeInterval, 86_400)
+    }
+
+    @MainActor func testChoosingExistingSourceDoesNotResetItsBaseline() async throws {
+        let first = try temporaryDirectory(), second = try temporaryDirectory()
+        let file = first.appendingPathComponent("same.pdf")
+        try Data("first".utf8).write(to: file)
+        try Data("second".utf8).write(to: second.appendingPathComponent("same.pdf"))
+        let store = Store(directory: try temporaryDirectory(), startMonitoring: false)
+        try await store.chooseInbox(first)
+        let baseline = try XCTUnwrap(store.book.inbox?.seen["same.pdf"])
+        try await store.chooseInbox(second)
+        XCTAssertEqual(store.watchSources.count, 2)
+        XCTAssertEqual(store.watchDirectory, second.path)
+        try Data("different contents".utf8).write(to: file)
+        try await store.chooseInbox(first)
+        XCTAssertEqual(store.book.inbox?.seen["same.pdf"], baseline)
+        XCTAssertEqual(store.watchSources.count, 2)
+        store.removeInbox(first.path)
+        XCTAssertEqual(store.watchDirectory, second.path)
+        XCTAssertEqual(try Data(contentsOf: file), Data("different contents".utf8))
+    }
+
+    @MainActor func testBackgroundScanUpdatesOnlyItsSourceWithoutChangingSelection() async throws {
+        let first = try temporaryDirectory(), second = try temporaryDirectory()
+        let store = Store(directory: try temporaryDirectory(), startMonitoring: false)
+        var a = InvoiceInbox(directory: first.path, enabled: true, interval: 10)
+        a.lastChecked = Date(timeIntervalSince1970: 1)
+        store.book.storeInbox(a, selecting: true)
+        store.book.storeInbox(InvoiceInbox(directory: second.path), selecting: true)
+        await store.scanInbox(includeExisting: false, directory: first.path)
+        XCTAssertEqual(store.watchDirectory, second.path)
+        XCTAssertNil(store.book.inbox?.lastChecked)
+        XCTAssertGreaterThan(try XCTUnwrap(store.watchSources.first?.lastChecked), Date(timeIntervalSince1970: 1))
+        let loaded = Store(directory: store.url.deletingLastPathComponent(), startMonitoring: false)
+        XCTAssertEqual(loaded.watchDirectory, second.path)
+        XCTAssertEqual(loaded.watchSources, store.watchSources)
+    }
+
     func testSupplementFillsMissingFieldsButDoesNotReplaceHumanAmounts() throws {
         var ledger = Ledger()
         let original = Invoice(id: "x", fileName: "a.pdf", vendor: "甲", amount: -8.01, category: "办公费", status: "已复核")

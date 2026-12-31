@@ -31,6 +31,12 @@ struct InvoiceCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
             }
         }
+        CommandGroup(replacing: .help) {
+            Button(invoiceText("开始使用指南", language)) {
+                activateInvoiceWindow(open)
+                DispatchQueue.main.async { NotificationCenter.default.post(name: InvoiceOnboarding.show, object: nil) }
+            }
+        }
     }
 }
 
@@ -45,6 +51,20 @@ struct InvoiceMenu: View {
         Button("逐笔核对") { activateInvoiceWindow(open, page: .mailAgent) }
         Divider()
         Button("自动收票设置…") { activateInvoiceWindow(open, inbox: true) }
+        if !store.watchSources.isEmpty {
+            Menu("收票目录状态") {
+                ForEach(store.watchSources, id: \.directory) { source in
+                    Menu(URL(fileURLWithPath: source.directory).lastPathComponent) {
+                        Text(source.directory)
+                        Text(invoiceText(source.enabled ? "正在自动收票" : "自动收票已暂停"))
+                        Text(invoiceText("检查间隔") + "：\(source.safeInterval) " + invoiceText("秒"))
+                        Text(invoiceText("最近检查") + "：" + (source.lastChecked?.formatted(date: .abbreviated, time: .shortened) ?? invoiceText("尚未检查")))
+                        Button("打开收票目录") { NSWorkspace.shared.open(URL(fileURLWithPath: source.directory, isDirectory: true)) }
+                        Button("查看收票设置") { activateInvoiceWindow(open, inbox: true) }
+                    }
+                }
+            }
+        }
         Toggle("自动收票", isOn: Binding(get: { store.watchEnabled }, set: { store.setWatchEnabled($0) }))
             .disabled(store.watchDirectory.isEmpty || store.blocked || store.scanRunning || store.busy)
         Button("立即扫描收票目录") { Task { await store.scanInbox(includeExisting: false) } }
@@ -63,6 +83,10 @@ struct InvoiceMenu: View {
         }))
         Divider()
         Button("个性化设置") { activateInvoiceWindow(open, page: .personal) }
+        Button("开始使用指南") {
+            activateInvoiceWindow(open)
+            DispatchQueue.main.async { NotificationCenter.default.post(name: InvoiceOnboarding.show, object: nil) }
+        }
         Button(updater.available == nil ? invoiceText("检查更新") : invoiceText("查看可用更新")) {
             activateInvoiceWindow(open, page: .general)
             if updater.available == nil { updater.check(manual: true) }

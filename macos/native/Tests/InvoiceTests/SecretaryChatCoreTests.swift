@@ -3,6 +3,46 @@ import XCTest
 @testable import InvoiceAssistant
 
 final class SecretaryChatCoreTests: XCTestCase {
+    func testCLIUsageSeparatesProviderAndModelAndNeverEstimatesSubscriptions() throws {
+        let suite = "invoice-usage-test-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var codex = AppSettings()
+        codex.provider = "codex"; codex.codexModel = "test-model"
+        var harness = codex
+        harness.provider = "harness"; harness.harnessModel = "test-model"
+        XCTAssertNotEqual(SecretaryUsage.identity(codex), SecretaryUsage.identity(harness))
+        var another = codex; another.codexModel = "different-model"
+        XCTAssertNotEqual(SecretaryUsage.identity(codex), SecretaryUsage.identity(another))
+        SecretaryUsage.record(codex, usage: ["input_tokens": 11, "output_tokens": 7, "cost": 999, "currency": "USD"], defaults: defaults)
+        SecretaryUsage.record(codex, usage: nil, defaults: defaults)
+        SecretaryUsage.record(harness, usage: nil, defaults: defaults)
+        let summaries = try SecretaryUsage.read(defaults: defaults)
+        XCTAssertEqual(summaries.count, 2)
+        let row = try XCTUnwrap(summaries.first { $0.provider == "codex" })
+        XCTAssertEqual(row.calls, 2)
+        XCTAssertEqual(row.input, 11)
+        XCTAssertEqual(row.output, 7)
+        XCTAssertEqual(row.unknownTokens, 1)
+        XCTAssertTrue(row.actual.isEmpty)
+        XCTAssertTrue(row.estimated.isEmpty)
+        XCTAssertEqual(summaries.first { $0.provider == "harness" }?.unknownTokens, 1)
+        let old = try JSONEncoder().encode(SecretaryUsage.Summary(id: "old", model: "model"))
+        XCTAssertNil(try JSONDecoder().decode(SecretaryUsage.Summary.self, from: old).provider)
+    }
+
+    func testCLIUsageEventsNeverBecomeAnswerText() throws {
+        var codex = SecretaryCLIEvents(codex: true)
+        try codex.consume(Data("{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":12,\"output_tokens\":3}}\n".utf8))
+        XCTAssertEqual(codex.usage?["input_tokens"] as? Int, 12)
+        XCTAssertTrue(codex.raw.isEmpty)
+        XCTAssertNil(codex.final)
+        var harness = SecretaryCLIEvents(codex: false)
+        try harness.consume(Data("{\"type\":\"final\",\"text\":\"公开回答\",\"usage\":{\"input_tokens\":5,\"output_tokens\":2}}\n".utf8))
+        XCTAssertEqual(harness.final, "公开回答")
+        XCTAssertEqual(harness.usage?["output_tokens"] as? Int, 2)
+    }
+
     private final class TestKeyStorage: InvoiceAPIKeyStorage {
         var entries = [String: String]()
         var removals = [String]()

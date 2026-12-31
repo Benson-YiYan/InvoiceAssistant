@@ -124,6 +124,7 @@ struct Ledger: Codable {
  // Optional to keep previously saved v2 ledgers readable.
  var archiveRules: [InvoiceArchiveRule]?
  var inbox: InvoiceInbox?
+ var inboxes: [InvoiceInbox]?
  var removedHashes: Set<String>?
 }
 func duplicate(_ r:Invoice,_ rows:[Invoice])->Bool {

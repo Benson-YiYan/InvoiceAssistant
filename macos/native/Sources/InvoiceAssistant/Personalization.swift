@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct PersonalizationView: View {
+    @ObservedObject var store: Store
+    @LocalState private var recovery = false
     @AppStorage("ia.appearance") private var appearance = "跟随系统"
     @AppStorage("ia.tint") private var tint = "蓝色"
     @AppStorage("ia.bodySize") private var bodySize = 15.0
@@ -53,6 +55,7 @@ struct PersonalizationView: View {
             .sheet(isPresented: $workspace) { SecretaryWorkspaceView(rows: []) }
             .sheet(isPresented: $help) { SecretaryHelpView() }
             .sheet(isPresented: $diagnostics) { InvoiceDiagnosticsView() }
+            .sheet(isPresented: $recovery) { SecretaryDeletionRecoveryView(store: store) }
     }
     @ViewBuilder private var display: some View {
         WorkspaceCard("外观") {
@@ -131,7 +134,9 @@ struct PersonalizationView: View {
             Toggle("生成工作区文件", isOn: $approveFile)
             Toggle("添加长期记忆", isOn: $approveMemory)
             Toggle("应用发票分类建议", isOn: $approveClassification)
-            Text("关闭对应选项后，小秘书可直接完成该操作。修改已有文件、调整设置和归档规则仍需逐次确认。").font(.callout).foregroundStyle(.secondary)
+            SecretaryApprovalControls()
+            Text("开启的项目每次先预览确认；关闭后，小秘书可按你的明确指令直接执行。编辑文件保留旧版，删除发票记录可恢复。").font(.callout).foregroundStyle(.secondary)
+            Button("恢复小秘书删除的发票记录", systemImage: "arrow.uturn.backward") { recovery = true }
         }
         WorkspaceCard("生成文件") {
             Picker("默认格式", selection: $fileType) {

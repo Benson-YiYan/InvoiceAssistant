@@ -179,7 +179,7 @@ struct SecretaryOperationCard: View {
                         Button("取消") { show = false }.keyboardShortcut(.cancelAction)
                         Spacer()
                         if busy { ProgressView().controlSize(.small) }
-                        Button("确认执行", role: ["trash","deleteRule"].contains(operation.kind) ? .destructive : nil) {
+                        Button("确认执行", role: ["trash","deleteRule","deleteInvoices"].contains(operation.kind) ? .destructive : nil) {
                             busy = true
                             Task { @MainActor in
                                 defer { busy = false }

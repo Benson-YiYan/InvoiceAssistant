@@ -76,6 +76,66 @@ final class InvoiceMaintenanceTests: XCTestCase {
         }
     }
 
+    func testOfficialDownloadFallbackIsBoundToTheFeedAssetID() throws {
+        var value = item("2.5.0")
+        var assets = try XCTUnwrap(value["assets"] as? [[String: Any]])
+        assets[0]["id"] = 42
+        value["assets"] = assets
+        let release = try XCTUnwrap(feed([value]))
+        XCTAssertEqual(release.apiDownloadURL?.absoluteString,
+                       "https://api.github.com/repos/Benson-YiYan/InvoiceAssistant/releases/assets/42")
+        XCTAssertTrue(release.acceptsDownload(release.apiDownloadURL))
+        XCTAssertFalse(release.acceptsDownload(URL(string: "https://api.github.com/repos/Benson-YiYan/InvoiceAssistant/releases/assets/43")))
+        XCTAssertFalse(release.acceptsDownload(URL(string: "https://api.github.com/repos/another/repo/releases/assets/42")))
+        XCTAssertNil(try XCTUnwrap(feed([item("2.5.0")])).apiDownloadURL)
+    }
+
+    func testResumeCheckpointBindsReleaseRequestsTimeAndByteLimits() throws {
+        let release = try XCTUnwrap(feed([item("2.5.0")]))
+        let now = Date()
+        func payload(_ request: NSURLRequest, current: NSURLRequest? = nil, localPath: String? = nil) throws -> Data {
+            var data: [String: Any] = ["NSURLSessionResumeOriginalRequest":
+                try NSKeyedArchiver.archivedData(withRootObject: request, requiringSecureCoding: true),
+                "NSURLSessionResumeInfoTempFileName": "CFNetworkDownload_fixture.tmp"]
+            if let current {
+                data["NSURLSessionResumeCurrentRequest"] = try NSKeyedArchiver.archivedData(withRootObject: current, requiringSecureCoding: true)
+            }
+            if let localPath { data["NSURLSessionResumeInfoLocalPath"] = localPath }
+            return try PropertyListSerialization.data(fromPropertyList: data, format: .binary, options: 0)
+        }
+        let raw = try payload(NSURLRequest(url: release.url))
+        let good = InvoiceResumeCheckpoint(release: release, data: raw, received: 1, saved: now)
+        XCTAssertEqual(try good.validated(for: release, now: now), raw)
+        var changed = release
+        changed.assetID = 42
+        XCTAssertThrowsError(try good.validated(for: changed, now: now))
+        XCTAssertThrowsError(try good.validated(for: release, now: now.addingTimeInterval(604_801)))
+        XCTAssertThrowsError(try good.validated(for: release, now: now.addingTimeInterval(-1)))
+        XCTAssertThrowsError(try InvoiceResumeCheckpoint(release: release, data: raw, received: 4, saved: now).validated(for: release, now: now))
+        let bad = try payload(NSURLRequest(url: URL(string: "https://example.com/unrelated")!))
+        XCTAssertThrowsError(try InvoiceResumeCheckpoint(release: release, data: bad, received: 1, saved: now).validated(for: release, now: now))
+        let redirect = try payload(NSURLRequest(url: release.url), current: NSURLRequest(url: URL(string: "https://example.com/unrelated")!))
+        XCTAssertThrowsError(try InvoiceResumeCheckpoint(release: release, data: redirect, received: 1, saved: now).validated(for: release, now: now))
+        let external = try payload(NSURLRequest(url: release.url), localPath: "/Users/person/document.pdf")
+        XCTAssertThrowsError(try InvoiceResumeCheckpoint(release: release, data: external, received: 1, saved: now).validated(for: release, now: now))
+        let request = NSMutableURLRequest(url: release.url)
+        request.setValue("sensitive", forHTTPHeaderField: "Authorization")
+        let authenticated = try payload(request)
+        XCTAssertThrowsError(try InvoiceResumeCheckpoint(release: release, data: authenticated, received: 1, saved: now).validated(for: release, now: now))
+    }
+
+    func testInstallReceiptSeparatesInstalledPendingAndIncomplete() {
+        let now = Date()
+        let pending = InvoiceInstallReceipt(target: "2.5.0", previous: "2.3.0", started: now)
+        XCTAssertTrue(pending.message(current: "2.5.0", now: now).contains("2.5.0"))
+        XCTAssertTrue(pending.message(current: "2.3.0", now: now).contains("尚未确认"))
+        XCTAssertTrue(pending.message(current: "2.3.0", now: now.addingTimeInterval(1_801)).contains("未完成"))
+        var complete = pending
+        complete.finished = true
+        XCTAssertTrue(complete.message(current: "2.3.0", now: now).contains("未完成"))
+        XCTAssertFalse(complete.message(current: "2.3.0", now: now).contains("已完成"))
+    }
+
     func testBillingAcceptsOfficialAPIEndpointsOnly() {
         var settings = AppSettings()
         settings.endpoint = "https://api.deepseek.com"

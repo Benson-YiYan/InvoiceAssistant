@@ -16,6 +16,7 @@ enum SecretaryUsage {
     struct Summary: Codable, Identifiable {
         let id: String
         let model: String
+        var provider: String?
         var calls = 0
         var input: Int64 = 0
         var output: Int64 = 0
@@ -49,6 +50,11 @@ enum SecretaryUsage {
     // The identifier distinguishes gateways sharing one model name. Store no endpoint,
     // authentication material, request text, response text or raw usage dictionaries.
     static func identity(_ settings: AppSettings) -> String? {
+        if ["codex", "harness"].contains(settings.provider) {
+            let model = selectedModel(settings)
+            return SHA256.hash(data: Data([settings.provider, model].joined(separator: "\u{0}").utf8))
+                .map { String(format: "%02x", $0) }.joined()
+        }
         guard settings.provider == "api", !settings.model.isEmpty,
               let url = URLComponents(string: settings.endpoint), let host = url.host, !host.isEmpty,
               let scheme = url.scheme, ["https", "http"].contains(scheme),
@@ -59,6 +65,16 @@ enum SecretaryUsage {
         let parts = [scheme, host.lowercased(), url.port.map(String.init) ?? "", path, settings.model]
         let data = Data(parts.joined(separator: "\u{0}").utf8)
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func selectedModel(_ settings: AppSettings) -> String {
+        let raw = settings.provider == "codex" ? settings.codexModel : (settings.provider == "harness" ? settings.harnessModel : settings.model)
+        let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? "默认模型" : safeModel(value)
+    }
+
+    static func providerName(_ provider: String?) -> String {
+        switch provider { case "codex": "Codex CLI"; case "harness": "DeepSeek Harness"; default: "API" }
     }
 
     private static func safeModel(_ value: String) -> String {
@@ -91,8 +107,8 @@ enum SecretaryUsage {
         return code.range(of: #"^[A-Z]{3}$"#, options: .regularExpression) == nil ? nil : code
     }
 
-    static func rate(_ key: String) -> Rates? {
-        guard let data = UserDefaults.standard.data(forKey: ratePrefix + key) else { return nil }
+    static func rate(_ key: String, defaults: UserDefaults = .standard) -> Rates? {
+        guard let data = defaults.data(forKey: ratePrefix + key) else { return nil }
         return try? JSONDecoder().decode(Rates.self, from: data)
     }
 
@@ -101,23 +117,26 @@ enum SecretaryUsage {
         else { UserDefaults.standard.removeObject(forKey: ratePrefix + key) }
     }
 
-    static func read() throws -> [Summary] {
-        guard let data = UserDefaults.standard.data(forKey: totalsKey) else { return [] }
+    static func read(defaults: UserDefaults = .standard) throws -> [Summary] {
+        guard let data = defaults.data(forKey: totalsKey) else { return [] }
         return try JSONDecoder().decode([Summary].self, from: data)
     }
 
-    static func record(_ settings: AppSettings, usage: [String: Any]?) {
+    static func record(_ settings: AppSettings, usage: [String: Any]?, defaults: UserDefaults = .standard) {
         guard let key = identity(settings) else { return }
         lock.lock()
         defer { lock.unlock() }
         // Preserve an unreadable ledger for recovery. Metering failure must not lose the user's reply.
-        guard var summaries = try? read() else { return }
+        guard var summaries = try? read(defaults: defaults) else { return }
         if !summaries.contains(where: { $0.id == key }) {
-            summaries.append(Summary(id: key, model: safeModel(settings.model)))
+            summaries.append(Summary(id: key, model: selectedModel(settings), provider: settings.provider))
         }
         guard let index = summaries.firstIndex(where: { $0.id == key }) else { return }
-        summaries[index].add(usage ?? [:], rates: rate(key))
-        if let data = try? JSONEncoder().encode(summaries) { UserDefaults.standard.set(data, forKey: totalsKey) }
+        let measured = settings.provider == "api" ? usage ?? [:] : (usage ?? [:]).filter {
+            ["input_tokens", "output_tokens", "prompt_tokens", "completion_tokens"].contains($0.key)
+        }
+        summaries[index].add(measured, rates: settings.provider == "api" ? rate(key, defaults: defaults) : nil)
+        if let data = try? JSONEncoder().encode(summaries) { defaults.set(data, forKey: totalsKey) }
     }
 
     static func clear() {
@@ -158,12 +177,12 @@ struct SecretaryUsageSettings: View {
             }
             HStack {
                 Button("查看用量记录") { showUsage = true }.accessibilityIdentifier("ai-usage-records")
-                Text("仅统计成功返回的 API 调用，含连接测试。Codex 和 Harness 订阅费用无法估算。")
+                Text("统计成功返回的 API、Codex 和 Harness 调用，含连接测试。启动器未提供的 Token 显示为未知，订阅费用不估算。")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .onChange(of: identity, initial: true) { _, id in
-            let rates = id.flatMap(SecretaryUsage.rate)
+            let rates = id.flatMap { SecretaryUsage.rate($0) }
             currency = rates?.currency ?? "CNY"
             input = rates.map { NSDecimalNumber(decimal: $0.input).stringValue } ?? ""
             output = rates.map { NSDecimalNumber(decimal: $0.output).stringValue } ?? ""
@@ -218,9 +237,14 @@ private struct SecretaryUsageHistory: View {
                         ContentUnavailableView("暂无用量记录", systemImage: "chart.bar")
                     } else {
                         ForEach(summaries) { item in
-                            WorkspaceCard(item.model + (active == item.id ? " · " + invoiceText("当前模型") : " · \(item.id.prefix(6))")) {
+                            WorkspaceCard(SecretaryUsage.providerName(item.provider) + " · " + invoiceText(item.model) + (active == item.id ? " · " + invoiceText("当前模型") : " · \(item.id.prefix(6))")) {
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Text(invoiceText("调用次数") + " \(item.calls)　" + invoiceText("输入") + " \(item.input) Token　" + invoiceText("输出") + " \(item.output) Token")
+                                    Text(invoiceText("调用次数") + " \(item.calls)")
+                                    if item.unknownTokens == item.calls {
+                                        Text("Token 用量未知").foregroundStyle(.secondary)
+                                    } else {
+                                        Text(invoiceText(item.unknownTokens > 0 ? "已知输入" : "输入") + " \(item.input) Token　" + invoiceText(item.unknownTokens > 0 ? "已知输出" : "输出") + " \(item.output) Token")
+                                    }
                                     Text(invoiceText("用量不完整") + " \(item.unknownTokens)　" + invoiceText("费用未知") + " \(item.calls - item.actualCalls - item.estimatedCalls)")
                                         .foregroundStyle(.secondary)
                                     Text(invoiceText("服务商返回") + " (\(item.actualCalls))　" + costs(item.actual))
@@ -237,7 +261,7 @@ private struct SecretaryUsageHistory: View {
         }
         .padding(24).frame(width: 690, height: 540)
         .onAppear { load() }
-        .alert("清空所有 API 用量记录？", isPresented: $clearing) {
+        .alert("清空所有调用用量记录？", isPresented: $clearing) {
             Button("取消", role: .cancel) {}
             Button("清空", role: .destructive) { SecretaryUsage.clear(); load() }
         } message: { Text("已设置的单价会保留。此操作无法撤销。") }

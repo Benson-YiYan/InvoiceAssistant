@@ -239,3 +239,12 @@ AI 复核时参考以下规则|Use these rules for AI review|Usar estas reglas e
 附加 AI 分析|Add AI analysis|Añadir análisis con IA
 AI 分析一次最多支持 200 张。|AI analysis supports up to 200 invoices at a time.|Se pueden analizar hasta 200 facturas a la vez.
 汇总由本机计算，保存后在工作区的「汇总报告」中查看。|Totals are calculated locally. Saved reports appear in the workspace under 汇总报告.|Los totales se calculan localmente. Los informes se guardan en la carpeta 汇总报告 del espacio de trabajo.
+收票来源|Invoice source|Origen de facturas|收票 Source
+已添加 %lld 个来源，已启用 %lld 个|%lld sources added, %lld enabled|%lld orígenes añadidos, %lld activados|已添加 %lld 个 Sources，启用 %lld 个
+移除来源…|Remove source…|Eliminar origen…|移除 Source…
+添加目录…|Add folder…|Añadir carpeta…|添加 Folder…
+移除此收票来源？|Remove this invoice source?|¿Eliminar este origen de facturas?|移除此 Source？
+移除来源|Remove source|Eliminar origen|移除 Source
+只停止监控此目录，原目录、发票原件和已导入的记录都会保留。|Only monitoring stops. The folder, original invoices and imported records are kept.|Solo se detiene la supervisión. Se conservan la carpeta, las facturas originales y los registros importados.|只 Stop 监控，原件和 Records 保留。
+每个来源分别保存开关、检查间隔和收票记录。应用运行时按各自间隔依次检查已启用来源，不含子目录。首次添加跳过已有文件，历史文件可在下方预览补扫。|Each source keeps its own switch, interval and history. Enabled folders are checked in turn at their own intervals while the app runs, without subfolders. Existing files are skipped on first setup; preview them below for a historical import.|Cada origen conserva su activación, intervalo e historial. Mientras la app está abierta, las carpetas activadas se revisan por turnos según su intervalo, sin subcarpetas. Al añadirlas se omiten los archivos existentes; pueden previsualizarse abajo para importarlos.|每个 Source 独立开关、Interval 和记录；首次跳过已有文件，可 Preview 补扫。
+最近检查|Last checked|Última revisión|最近 Check

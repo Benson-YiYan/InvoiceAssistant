@@ -42,6 +42,12 @@ func readRules(_ url:URL)throws->String{
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("检查更新").font(.largeTitle.bold())
+                if !updater.installNotice.isEmpty {
+                    WorkspaceCard("上次安装结果") {
+                        Text(updater.installNotice).textSelection(.enabled)
+                        Button("知道了") { updater.dismissInstallNotice() }
+                    }
+                }
                 WorkspaceCard(invoiceText("发票小秘书") + " · Mac \(updater.currentVersion)") {
                     HStack {
                         Text(invoiceText(updater.status)).textSelection(.enabled)

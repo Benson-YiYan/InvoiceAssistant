@@ -1,0 +1,11 @@
+调整工作台分组|Change invoice grouping|Cambiar agrupación de facturas
+删除发票记录|Delete invoice records|Eliminar registros de facturas
+编辑已有文件|Edit existing files|Editar archivos existentes
+移动和重命名文件|Move and rename files|Mover y renombrar archivos
+文件移到废纸篓|Move files to Trash|Mover archivos a la papelera
+新增、修改和删除归档规则|Add, edit and delete filing rules|Añadir, editar y eliminar reglas de archivo
+开启的项目每次先预览确认；关闭后，小秘书可按你的明确指令直接执行。编辑文件保留旧版，删除发票记录可恢复。|Enabled items require a preview and confirmation. Disabled items can run on your explicit request. Edited files keep a backup; deleted invoice records can be restored.|Las opciones activadas requieren vista previa y confirmación. Las desactivadas se ejecutan por petición explícita. Se conserva una copia de los archivos editados y se pueden restaurar los registros eliminados.
+恢复小秘书删除的发票记录|Restore invoice records deleted by the assistant|Restaurar registros eliminados por el asistente
+原件不受影响。恢复会保留票据金额和核对状态；原文件夹已删除时放回根目录。|Original files are unchanged. Restoration preserves amounts and verification status. Records return to the root if their folder was deleted.|Los originales no se modifican. La restauración conserva importes y estado de revisión. Los registros vuelven a la raíz si se eliminó su carpeta.
+没有待恢复记录|No records to restore|No hay registros para restaurar
+恢复|Restore|Restaurar

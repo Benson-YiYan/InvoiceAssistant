@@ -28,6 +28,7 @@ struct InvoiceInbox: Codable, Equatable {
     var enabled = false
     var interval = 60
     var seen: [String: InvoiceFileStamp] = [:]
+    var lastChecked: Date?
     var safeInterval: Int { min(Self.intervalRange.upperBound, max(Self.intervalRange.lowerBound, interval)) }
 
     func preview(dates: ClosedRange<Date>? = nil) throws -> InvoiceInboxPreview {
@@ -135,6 +136,27 @@ enum WorkbenchReader {
 }
 
 extension Ledger {
+    /// The old single directory remains the selected source for older ledgers.
+    /// An explicit empty array means the user removed every monitoring source.
+    var watchSources: [InvoiceInbox] {
+        let sources = inboxes ?? inbox.map { [$0] } ?? []
+        var seen = Set<String>()
+        return sources.filter { !$0.directory.isEmpty && seen.insert($0.directory).inserted }
+    }
+
+    mutating func storeInbox(_ source: InvoiceInbox, selecting: Bool = false) {
+        var sources = watchSources
+        if let index = sources.firstIndex(where: { $0.directory == source.directory }) { sources[index] = source }
+        else { sources.append(source) }
+        inboxes = sources
+        if selecting || inbox == nil || inbox?.directory == source.directory { inbox = source }
+    }
+
+    mutating func removeInbox(_ path: String) {
+        inboxes = watchSources.filter { $0.directory != path }
+        if inbox?.directory == path { inbox = inboxes?.first }
+    }
+
     mutating func acceptInvoice(_ record: Invoice, hash: String, folder: String, scanning: Bool) throws -> Bool {
         guard folder == "root" || folders.contains(where: { $0.id == folder }) else {
             throw SecretaryFileError("目标文件夹已不存在，请重新选择。")
@@ -169,6 +191,28 @@ extension Ledger {
 extension Store {
     var watchEnabled: Bool { book.inbox?.enabled == true }
     var watchDirectory: String { book.inbox?.directory ?? "" }
+    var watchSources: [InvoiceInbox] { book.watchSources }
+    var enabledWatchSources: Int { watchSources.filter(\.enabled).count }
+
+    func selectInbox(_ path: String) {
+        guard !scanRunning, !busy, !blocked, let source = watchSources.first(where: { $0.directory == path }) else { return }
+        do {
+            var next = book
+            next.storeInbox(source, selecting: true)
+            try commitLedger(next)
+        } catch { note = error.localizedDescription }
+    }
+
+    func removeInbox(_ path: String) {
+        guard !scanRunning, !busy, !blocked else { return }
+        do {
+            var next = book
+            next.removeInbox(path)
+            try commitLedger(next)
+            scheduleInboxChecks()
+            scanStatus = "已移除收票来源，目录和发票文件保持不变。"
+        } catch { note = error.localizedDescription }
+    }
 
     /// Selecting a folder is a baseline operation. Historical imports always require a distinct click.
     func chooseInbox(_ directory: URL) async throws {
@@ -176,11 +220,17 @@ extension Store {
         scanRunning = true
         defer { scanRunning = false }
         let path = directory.standardizedFileURL.resolvingSymlinksInPath().path
-        guard path != watchDirectory else { return }
+        if let existing = watchSources.first(where: { $0.directory == path }) {
+            var next = book
+            next.storeInbox(existing, selecting: true)
+            try commitLedger(next)
+            return
+        }
+        guard watchSources.count < 20 else { throw SecretaryFileError("最多添加 20 个收票目录。") }
         var inbox = InvoiceInbox(directory: path)
         inbox.seen = try await Task.detached(priority: .utility) { try InvoiceInbox(directory: path).listing() }.value
         var next = book
-        next.inbox = inbox
+        next.storeInbox(inbox, selecting: true)
         try commitLedger(next)
         scheduleInboxChecks()
         scanStatus = "已选定目录，\(inbox.seen.count) 份已有文件不会自动导入。"
@@ -191,13 +241,13 @@ extension Store {
         guard var inbox = book.inbox, !inbox.directory.isEmpty else {
             note = "请先在「报销规则 → 自动收票」选择目录。"; return
         }
-        guard enabled != inbox.enabled else { return }
+        guard !scanRunning, !busy, !blocked, enabled != inbox.enabled else { return }
         inbox.enabled = enabled
         updateInbox(inbox)
     }
 
     func setWatchInterval(_ seconds: Int) {
-        guard var inbox = book.inbox, InvoiceInbox.intervalRange.contains(seconds), seconds != inbox.interval else { return }
+        guard !scanRunning, !busy, !blocked, var inbox = book.inbox, InvoiceInbox.intervalRange.contains(seconds), seconds != inbox.interval else { return }
         inbox.interval = seconds
         updateInbox(inbox)
     }
@@ -205,7 +255,7 @@ extension Store {
     private func updateInbox(_ inbox: InvoiceInbox) {
         do {
             var next = book
-            next.inbox = inbox
+            next.storeInbox(inbox)
             try commitLedger(next)
             scheduleInboxChecks()
             scanStatus = inbox.enabled ? "自动收票已开启。" : "自动收票已暂停。"
@@ -216,18 +266,27 @@ extension Store {
     func scheduleInboxChecks() {
         watchTask?.cancel()
         watchTask = nil
-        guard watchEnabled, !blocked else { return }
-        let seconds = book.inbox?.safeInterval ?? 60
+        guard enabledWatchSources > 0, !blocked else { return }
         watchTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled && self?.watchEnabled == true {
-                await self?.scanInbox(includeExisting: false)
-                do { try await Task.sleep(for: .seconds(seconds)) } catch { break }
+            var checked = [String: Date]()
+            while !Task.isCancelled {
+                guard let sources = self?.watchSources.filter(\.enabled), !sources.isEmpty else { break }
+                for source in sources {
+                    guard !Task.isCancelled else { break }
+                    let now = Date()
+                    if let last = checked[source.directory], now.timeIntervalSince(last) < Double(source.safeInterval) { continue }
+                    guard self?.scanRunning == false, self?.busy == false else { continue }
+                    await self?.scanInbox(includeExisting: false, directory: source.directory)
+                    checked[source.directory] = now
+                }
+                do { try await Task.sleep(for: .seconds(1)) } catch { break }
             }
         }
     }
 
-    func scanInbox(includeExisting: Bool, selection: InvoiceInboxPreview? = nil) async {
-        guard !scanRunning && !busy && !blocked, let inbox = book.inbox, includeExisting || inbox.enabled else {
+    func scanInbox(includeExisting: Bool, selection: InvoiceInboxPreview? = nil, directory: String? = nil) async {
+        let requested = directory ?? selection?.directory ?? watchDirectory
+        guard !scanRunning && !busy && !blocked, let inbox = watchSources.first(where: { $0.directory == requested }), includeExisting || inbox.enabled else {
             if includeExisting { scanStatus = "请等待当前任务完成，或检查账本状态。" }
             return
         }
@@ -235,7 +294,7 @@ extension Store {
         defer { scanRunning = false }
         do {
             let listing = try await Task.detached(priority: .utility) { try inbox.listing() }.value
-            guard !Task.isCancelled && watchDirectory == inbox.directory else { return }
+            guard !Task.isCancelled && watchSources.contains(where: { $0.directory == inbox.directory }) else { return }
             let urls: [URL]
             if includeExisting {
                 guard let selection else { scanStatus = "请预览并勾选要补扫的文件。"; note = scanStatus; return }
@@ -244,16 +303,24 @@ extension Store {
                 urls = inbox.candidates(listing, includeExisting: false)
             }
             if urls.isEmpty {
+                var next = book
+                var checked = inbox
+                checked.lastChecked = Date()
+                next.storeInbox(checked)
+                try commitLedger(next)
                 if includeExisting { scanStatus = "此范围内没有支持的文件。"; note = scanStatus }
                 return
             }
             let result = await importFiles(urls, folder: "root", inbox: inbox, stamps: listing)
-            guard watchDirectory == inbox.directory else { return }
+            guard let current = watchSources.first(where: { $0.directory == inbox.directory }) else { return }
             var next = book
             // Retain only observed entries. Manual date-limited scans must not mark unrelated files as seen.
-            var seen = inbox.seen.filter { listing[$0.key] != nil }
+            var seen = current.seen.filter { listing[$0.key] != nil }
             seen.merge(result.processed) { _, new in new }
-            next.inbox?.seen = seen
+            var updated = current
+            updated.seen = seen
+            updated.lastChecked = Date()
+            next.storeInbox(updated)
             try commitLedger(next)
             if Task.isCancelled {
                 scanStatus = "已停止。" + result.message

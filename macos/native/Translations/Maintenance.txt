@@ -173,3 +173,12 @@ AI 和资料范围|AI and data scope|IA y alcance de los datos
 未能确认并移走应用，已保留所有记录。|The app could not be verified and moved. All records were kept.|No se pudo verificar y mover la app. Se conservaron todos los registros.
 应用已移到废纸篓，部分记录未移除。|App moved to the Trash. Some records were kept.|App movida a la papelera. Se conservaron algunos registros.
 记录文件有变化或无法移动，已留在原处。发票原件和工作区没有改动。|Some records changed or could not be moved. They remain in place. Original invoices and workspace files were not changed.|Algunos registros cambiaron o no se pudieron mover. Se dejaron en su lugar. No se modificaron las facturas originales ni el espacio de trabajo.
+上次安装结果|Previous installation|Instalación anterior
+已恢复上次暂停的下载。点击「继续下载」后继续。|Your paused download is ready. Click Resume download to continue.|La descarga pausada está lista. Pulsa Reanudar descarga para continuar.
+正在通过 GitHub 官方备用下载接口重试…|Retrying through GitHub's official asset API…|Reintentando mediante la API oficial de archivos de GitHub…
+下载已暂停，重新打开应用后仍可继续。|Download paused. You can resume after reopening the app.|Descarga pausada. Puedes reanudarla al volver a abrir la app.
+下载已暂停，但无法保存进度。请在本次运行期间继续下载。|Download paused, but progress could not be saved. Resume before closing the app.|Descarga pausada, pero no se pudo guardar el progreso. Reanuda antes de cerrar la app.
+上次更新已完成，当前版本：|Previous update completed. Current version:|Actualización anterior completada. Versión actual:
+上次更新未完成，可能已取消或安装失败。当前版本：|Previous update did not complete. It may have been canceled or failed. Current version:|La actualización anterior no se completó. Puede haberse cancelado o fallado. Versión actual:
+。可以重新安装已保留的安装包。|. You can retry the saved installer.|. Puedes volver a ejecutar el instalador guardado.
+上次安装尚未确认完成，系统安装器可能仍在运行。当前版本：|The previous installation is not confirmed complete. The system installer may still be running. Current version:|No se ha confirmado la instalación anterior. Es posible que el instalador del sistema siga abierto. Versión actual:

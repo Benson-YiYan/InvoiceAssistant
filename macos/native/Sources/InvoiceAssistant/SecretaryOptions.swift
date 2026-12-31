@@ -183,6 +183,7 @@ struct SecretaryPreferences {
     var approveFile = true
     var approveMemory = true
     var approveClassification = true
+    var operationApprovals = [String: Bool]()
     var fileType = "按要求"
     init(_ d: UserDefaults = .standard) {
         func string(_ key: String, _ fallback: String = "") -> String {
@@ -212,6 +213,11 @@ struct SecretaryPreferences {
         approveMemory = bool("approveMemory")
         approveFile = bool("approveFile")
         approveClassification = bool("approveClassification")
+        operationApprovals = Dictionary(uniqueKeysWithValues: SecretaryApproval.allCases.map { ($0.rawValue, $0.required(d)) })
         fileType = string("fileType", "按要求")
+    }
+    func requiresApproval(for kind: String) -> Bool {
+        guard let category = SecretaryApproval.category(kind) else { return true }
+        return operationApprovals[category.rawValue] ?? true
     }
 }

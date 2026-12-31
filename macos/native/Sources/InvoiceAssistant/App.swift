@@ -4,6 +4,7 @@ import QuickLookUI
 import UniformTypeIdentifiers
 
 @main @MainActor struct InvoiceApp: App {
+ @NSApplicationDelegateAdaptor(InvoiceLifecycleDelegate.self) private var lifecycleDelegate
  @StateObject private var store: Store
  @AppStorage("ia.menuBar") private var showMenu = false
  @AppStorage("ia.interfaceLanguage") private var language = "zh-Hans"
@@ -15,6 +16,7 @@ import UniformTypeIdentifiers
  var body: some Scene {
     Window("发票小秘书", id: "main") {
         Desktop(s: store).frame(minWidth: 980, minHeight: 620)
+            .invoiceOnboarding()
             .environment(\.locale, Locale(identifier: language))
             .allowsHitTesting(!invoiceLaunchCheck)
             .task {
@@ -105,7 +107,7 @@ struct Preview:NSViewRepresentable {
    .accessibilityHidden(page != .assistant).disabled(page != .assistant)
  switch page {
  case .assistant: EmptyView()
- case .personal: PersonalizationView()
+ case .personal: PersonalizationView(store: s)
  case .ai:AISettingsView()
  case .general:UpdateView()
  case .mailbox:rulesView
