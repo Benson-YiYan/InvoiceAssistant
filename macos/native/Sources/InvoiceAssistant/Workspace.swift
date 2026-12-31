@@ -2,10 +2,10 @@ import SwiftUI
 import AppKit
 
 enum WorkspacePage: String, CaseIterable, Identifiable {
-    case assistant = "小秘书", reports = "发票工作台", mailAgent = "逐笔核对", mailbox = "报销规则", ai = "AI 设置", general = "检查更新"
+    case assistant = "小秘书", reports = "发票工作台", mailAgent = "逐笔核对", mailbox = "报销规则", ai = "AI 设置", personal = "个性化设置", general = "检查更新"
     var title: String { rawValue }
     var id: String { rawValue }
-    var icon: String { switch self { case .assistant: "bubble.left.and.text.bubble.right"; case .reports: "tray"; case .mailAgent: "checklist"; case .mailbox: "list.bullet.clipboard"; case .ai: "sparkles"; case .general: "gearshape" } }
+    var icon: String { switch self { case .assistant: "bubble.left.and.text.bubble.right"; case .reports: "tray"; case .mailAgent: "checklist"; case .mailbox: "list.bullet.clipboard"; case .ai: "sparkles"; case .personal: "slider.horizontal.3"; case .general: "arrow.triangle.2.circlepath" } }
 }
 
 struct WorkspaceNavigationRow: View {
@@ -16,13 +16,13 @@ struct WorkspaceNavigationRow: View {
             Text(page.title).fontWeight(selected ? .semibold : .regular)
         } icon: {
             Image(systemName: page.icon)
-                .foregroundStyle(selected ? Color.blue : Color.secondary)
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                 .frame(width: 20)
         }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(selected ? Color.blue.opacity(0.18) : Color.clear,
+            .padding(.vertical, 7)
+            .background(selected ? Color.accentColor.opacity(0.18) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 6))
             .id(page.id)
             .accessibilityElement(children: .ignore)

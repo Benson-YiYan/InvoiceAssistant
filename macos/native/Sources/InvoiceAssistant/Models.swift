@@ -37,6 +37,10 @@ struct AppSettings: Codable {
     var model = ""
     var codexCommand = ""
     var harnessCommand = ""
+    var codexModel: String?
+    var codexEffort: String?
+    var harnessModel: String?
+    var harnessEffort: String?
 }
 struct UpdateManifest: Decodable {
     var version: String
@@ -111,9 +115,11 @@ func duplicate(_ r:Invoice,_ rows:[Invoice])->Bool {
  if name=="records"{book.rows=try decoder.decode([Invoice].self,from:d)}
  else{book.folders=try decoder.decode([Folder].self,from:d)}
  }
+ // Only legacy top-level folders belong in the migration archive.
+ // User-created batches in workspace-v2.json must stay at the root on relaunch.
+ normalizeFolders()
  note="已读取旧版记录 \(book.rows.count) 笔，旧数据保持不变。"
  }
- normalizeFolders()
  }catch{blocked=true;note="读取失败，已暂停保存。"+error.localizedDescription}
  }
  func normalizeFolders(){
@@ -170,5 +176,6 @@ func duplicate(_ r:Invoice,_ rows:[Invoice])->Bool {
  }catch{errors.append(u.lastPathComponent+" "+error.localizedDescription)}
  }
  note="新增 \(urls.count-skipped-errors.count) 笔，跳过重复 \(skipped) 笔。"+errors.joined(separator:"；")
+ if urls.count > skipped + errors.count { SecretaryNotifications.finished("发票导入完成") }
  }
 }

@@ -36,6 +36,7 @@ func readRules(_ url:URL)throws->String{
  guard !parts.isEmpty else{throw CocoaError(.fileReadCorruptFile)};return parts
 }
 struct UpdateView:View{
+ private let currentVersion = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "开发版"
  @LocalState var status="从 GitHub 正式发布版本中查找 Apple 芯片安装包。"
  @LocalState var busy=false
  @LocalState var asset:Asset?
@@ -44,7 +45,7 @@ struct UpdateView:View{
  var body:some View{
  VStack(alignment:.leading,spacing:20){
  Text("检查更新").font(.largeTitle.bold())
- WorkspaceCard("发票小秘书 · Mac 2.1.0"){
+ WorkspaceCard("发票小秘书 · Mac \(currentVersion)"){
  Text(status).textSelection(.enabled)
  HStack{
  Button("检查更新"){Task{await check()}}.buttonStyle(.borderedProminent)
@@ -62,7 +63,7 @@ struct UpdateView:View{
  let releases=try JSONDecoder().decode([Release].self,from:data)
  for a in releases.filter({!$0.draft && !$0.prerelease}).flatMap({$0.assets}){
  guard a.name.range(of:#"^InvoiceAssistant-[0-9]+\.[0-9]+\.[0-9]+-arm64\.pkg$"#,options:.regularExpression) != nil,a.browser_download_url.absoluteString.hasPrefix("https://github.com/Benson-YiYan/InvoiceAssistant/releases/download/") else{continue}
- if String(a.name.split(separator:"-")[1]).compare("2.1.0",options:.numeric) == .orderedDescending{asset=a;status="发现新版本 "+a.name;return}
+ if String(a.name.split(separator:"-")[1]).compare(currentVersion,options:.numeric) == .orderedDescending{asset=a;status="发现新版本 "+a.name;return}
  }
  status="未发现更新的 Mac 安装包。"
  }catch{status=error.localizedDescription}

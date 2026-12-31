@@ -13,53 +13,74 @@ struct Preview:NSViewRepresentable {
 }
 struct Desktop:View {
  @StateObject var s=Store()
- @LocalState var page:WorkspacePage? = .assistant
+ @LocalState var page:WorkspacePage? = WorkspacePage(rawValue: UserDefaults.standard.string(forKey:"ia.startPage") ?? "") ?? .assistant
+ @LocalState var askRequest = UUID()
+ @AppStorage("ia.appearance") var appearance = "跟随系统"
+ @AppStorage("ia.tint") var tint = "蓝色"
+ @AppStorage("ia.bodySize") var bodySize = 15.0
+ func askSecretary() { askRequest = UUID(); page = .assistant }
  @LocalState var folders:Set<String>=["root"]
  @LocalState var selection=Set<String>()
  @LocalState var filter="全部"
  @LocalState var search=""
  @LocalState var editor:Invoice?
- @LocalState var newFolder=false
- @LocalState var name=""
- @LocalState var confirm=""
+ @LocalState var batchMode = false
+ @LocalState var batchAnchor: String?
+ @LocalState var pendingRemoval: WorkbenchRemoval?
+ @LocalState var workspaceBatch: WorkbenchWorkspaceBatch?
+ @LocalState var folderEditor: WorkbenchFolderDraft?
+ @LocalState var expandedFolders = Set<String>()
+ @LocalState var reviewCandidates = [Invoice]()
  @LocalState var review=false
  @LocalState var reviewIDs=Set<String>()
  @LocalState var preview=true
  @LocalState var query=""
  @LocalState var date=""
- @LocalState var result=""
+ @LocalState var checkIDs: Set<String>?
+ var checkRows: [Invoice] {
+    guard let checkIDs else { return all }
+    return s.book.rows.filter { checkIDs.contains($0.id) }
+ }
+ func openCheck(_ ids: Set<String>?) {
+    query = ""; date = ""; checkIDs = ids; page = .mailAgent
+ }
  var branch:Set<String>{s.scope(folders)}
  var all:[Invoice]{let ids=branch;return s.book.rows.filter{folders.contains("root") || ids.contains($0.folderId)}}
  var shown:[Invoice]{all.filter{r in (filter=="全部" || r.category==filter || (filter=="待复核" && r.status != "已复核")) && (search.isEmpty || [r.vendor,r.date,r.invoiceNo,r.fileName,r.summary,r.amount.map{String($0)} ?? ""].joined().localizedCaseInsensitiveContains(search))}}
- var target:[Invoice]{selection.isEmpty ? shown:shown.filter{selection.contains($0.id)}}
  var active:String{folders.count==1 ? folders.first!:"root"}
  var body:some View{
  HSplitView{
  VStack(alignment:.leading){
  Label("发票小秘书",systemImage:"doc.text.magnifyingglass").font(.title2.bold()).padding(.horizontal,18).padding(.top,18)
- WorkspaceNavigationList(selection:$page).frame(height:248)
+ WorkspaceNavigationList(selection:$page).frame(height:284)
  Divider()
- HStack{Text("报销批次与文件夹").font(.headline);Spacer();Button{newFolder=true}label:{Image(systemName:"folder.badge.plus")}.disabled(folders.count != 1)}.padding(.horizontal,12)
- List(selection:$folders){
- Label("全部发票",systemImage:"tray.full").tag("root")
- folderTree("root",[])
- }.listStyle(.sidebar)
- Button("删除所选文件夹"){confirm="文件夹及其中的全部记录"}.disabled(folders.isEmpty || folders.contains("root")).padding(12)
+ folderSidebar
  }.frame(minWidth:199,idealWidth:215,maxWidth:320).background(.bar)
  VStack(spacing:0){
- switch page{
- case .assistant:InvoiceAssistantView(store:s,rows:selection.isEmpty ? all:target,scopeName:selection.isEmpty ? (s.book.folders.first{$0.id==active}?.name ?? "全部发票"):"选中的 \(target.count) 张发票",onImport:openFiles,onCheck:{page = .mailAgent})
+ ZStack {
+ InvoiceAssistantView(store:s,workRows:selection.isEmpty && !batchMode ? all:target,
+     workName:selection.isEmpty && !batchMode ? folderScopeTitle:"选中的 \(target.count) 张发票",
+     askRequest:askRequest, onImport:openFiles,onCheck:openCheck, onRules:{page = .mailbox})
+   .opacity(page == .assistant ? 1 : 0).allowsHitTesting(page == .assistant)
+   .accessibilityHidden(page != .assistant).disabled(page != .assistant)
+ switch page {
+ case .assistant: EmptyView()
+ case .personal: PersonalizationView()
  case .ai:AISettingsView()
  case .general:UpdateView()
  case .mailbox:rulesView
  case .mailAgent:matchView
  default:work
  }
+ }
  if !s.note.isEmpty{Divider();HStack{if s.busy{ProgressView().controlSize(.small)};Text(s.note).lineLimit(3).textSelection(.enabled);Spacer();Button("关闭"){s.note=""}.buttonStyle(.plain)}.padding(10)}
  }.frame(maxWidth:.infinity,maxHeight:.infinity)
  }.disabled(s.busy)
- .onChange(of:folders){_,_ in selection=[];search="";filter="全部"}
- .onChange(of:search){selection=[]}.onChange(of:filter){selection=[]}
+ .font(.system(size:bodySize)).tint(invoiceTint(tint))
+ .preferredColorScheme(appearance == "跟随系统" ? nil : (appearance == "深色" ? .dark : .light))
+ .onChange(of:folders){_,_ in resetWorkbenchSelection();search="";filter="全部";checkIDs=nil}
+ .onChange(of:page){old,_ in if old == .mailAgent {checkIDs=nil}}
+ .onChange(of:search){_,_ in selection=[];batchAnchor=nil}.onChange(of:filter){_,_ in selection=[];batchAnchor=nil}
  .sheet(item:$editor){row in EditView(row:row){updatedRow in
  var v=updatedRow
  v.folderId=s.categoryFolder(v.category,current:v.folderId)
@@ -68,83 +89,25 @@ struct Desktop:View {
  s.save()
  }}
  .sheet(isPresented:$review){reviewPanel}
- .alert("新建批次或子文件夹",isPresented:$newFolder){TextField("名称",text:$name);Button("取消",role:.cancel){};Button("创建"){let id=UUID().uuidString;s.book.folders.append(Folder(id:id,name:name,parentId:active));name="";folders=[id];s.save()}.disabled(name.trimmingCharacters(in:.whitespaces).isEmpty)}
- .alert("删除"+confirm+"？",isPresented:Binding(get:{!confirm.isEmpty},set:{if !$0{confirm=""}})){
- Button("取消",role:.cancel){}
- Button("删除",role:.destructive){
- let ids=confirm.hasPrefix("文件夹") ? branch:[]
- let removed=Set(s.book.rows.filter{ids.contains($0.folderId) || (ids.isEmpty && selection.contains($0.id))}.map(\.id))
- s.book.rows.removeAll{removed.contains($0.id)};s.book.checked.subtract(removed)
- for id in removed{s.book.hashes[id]=nil}
- s.book.folders.removeAll{ids.contains($0.id)};selection=[];if !ids.isEmpty{folders=["root"]};s.save()
+ .sheet(item: $workspaceBatch) { batch in SecretaryWorkspaceView(rows: batch.rows) }
+ .sheet(item: $folderEditor) { draft in
+    WorkbenchFolderSheet(draft: draft, ledger: s.book, accept: saveFolder)
  }
- }message:{Text("只删除新版中的记录，保留磁盘上的原件。")}
+ .alert(pendingRemoval?.title ?? "确认删除", isPresented: Binding(
+    get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
+ ), presenting: pendingRemoval) { request in
+    Button("取消", role: .cancel) {}
+    Button("删除", role: .destructive) { confirmRemoval(request) }
+ } message: { request in
+    Text(request.description + "\n\n仅删除工作台记录，磁盘上的原件会保留。")
  }
- func folderTree(_ parent:String,_ seen:Set<String>)->AnyView{
- let children=s.book.folders.filter{$0.parentId==parent && !seen.contains($0.id)}
- return AnyView(ForEach(children){f in
- if s.book.folders.contains(where:{$0.parentId==f.id}){DisclosureGroup{folderTree(f.id,seen.union([f.id]))}label:{Label(f.name,systemImage:"folder")}.tag(f.id)}
- else{Label(f.name,systemImage:"folder").tag(f.id)}
- })
  }
- var work:some View{
- VStack(alignment:.leading,spacing:14){
- HStack{
- VStack(alignment:.leading,spacing:5){
- Text(folders.count>1 ? "已选 \(folders.count) 个文件夹":s.book.folders.first{$0.id==active}?.name ?? "全部发票").font(.title.bold())
- Text("\(selection.isEmpty ? "当前范围":"已选择") · \(target.count) 笔     待补金额 \(target.filter{$0.amount==nil}.count) 笔").foregroundStyle(.secondary)
- }
- Spacer();Text("¥ "+money(target)).font(.system(size:30,weight:.semibold,design:.rounded)).monospacedDigit()
- }.padding(.bottom,6)
- HStack{
- Button("导入发票",systemImage:"square.and.arrow.down"){openFiles()}.buttonStyle(.borderedProminent).disabled(folders.count != 1)
- Button("手工登记"){editor=Invoice(id:UUID().uuidString,fileName:"纸质票据",category:"待分类",folderId:active)}.disabled(folders.count != 1)
- Button("AI 复核",systemImage:"sparkles"){reviewIDs=Set(reviewRows.map(\.id));review=true}.disabled(reviewRows.isEmpty)
- Button("问小秘书",systemImage:"bubble.left.and.text.bubble.right"){page = .assistant}
- Menu("导出"){
- Button("支付证明单 PDF"){output(true)}
- Button("发票粘贴排版 PDF"){output(false)}
- Button("明细 CSV"){csv()}
- }.disabled(target.isEmpty).fixedSize()
- Spacer()
- Button{preview.toggle()}label:{Image(systemName:"sidebar.right")}.help("切换原件预览")
- }
- HStack{
- TextField("搜索商户、票号、日期或金额",text:$search).textFieldStyle(.roundedBorder)
- Picker("",selection:$filter){ForEach(["全部","待复核"]+Array(Set(categories+s.book.rows.map(\.category))).sorted(),id:\.self){Text($0)}}.frame(width:145)
- Button("编辑"){editor=target.first}.disabled(selection.count != 1)
- Menu("移到"){Button("根目录"){move("root")};ForEach(s.book.folders){f in Button(f.name){move(f.id)}}}.fixedSize().disabled(selection.isEmpty)
- Button(role:.destructive){confirm="选中的 \(selection.count) 笔记录"}label:{Image(systemName:"trash")}.disabled(selection.isEmpty)
- }
- HSplitView{
- List(shown,selection:$selection){r in
- HStack{
- Image(systemName:r.filePath.isEmpty ? "doc.badge.plus":"doc.text").font(.title2).foregroundStyle(Color.accentColor)
- VStack(alignment:.leading,spacing:5){
- Text(r.vendor.isEmpty ? r.fileName:r.vendor).font(.headline).lineLimit(1)
- Text([r.date,r.category,r.filePath.isEmpty ? "缺电子原件":r.status].filter{!$0.isEmpty}.joined(separator:" · ")).font(.callout).foregroundStyle(.secondary).lineLimit(1)
- }
- Spacer()
- if s.book.checked.contains(r.id){Image(systemName:"checkmark.circle.fill").foregroundStyle(.green)}
- Text(r.amount.map{String(format:"¥ %.2f",$0)} ?? "待补金额").monospacedDigit().fontWeight(.medium)
- }.padding(.vertical,6).contentShape(Rectangle()).contextMenu{Button("编辑"){editor=r};if !r.filePath.isEmpty{Button("在访达中显示"){NSWorkspace.shared.selectFile(r.filePath,inFileViewerRootedAtPath:"")}}}.tag(r.id)
- }.listStyle(.inset).frame(minWidth:340).overlay{if shown.isEmpty{ContentUnavailableView("暂无匹配的发票",systemImage:"tray",description:Text("导入 PDF、图片或 Word 文件，或调整筛选条件。"))}}
- if preview{
- Group{if selection.count==1,let r=target.first{
- if !r.filePath.isEmpty && FileManager.default.fileExists(atPath:r.filePath){Preview(path:r.filePath).id(r.id)}
- else{ContentUnavailableView("暂无原件",systemImage:"doc.badge.ellipsis",description:Text(r.summary))}
- }else{ContentUnavailableView("原件预览",systemImage:"doc.viewfinder",description:Text("选中 1 笔查看原件\n按住 ⌘ 多选可合计金额"))}}.frame(minWidth:260,idealWidth:370,maxWidth:.infinity,maxHeight:.infinity)
- }
- }.background(.background).clipShape(RoundedRectangle(cornerRadius:10))
- }.padding(20)
- }
- var reviewRows:[Invoice]{(selection.isEmpty ? all:target).filter{!$0.text.isEmpty}}
  var reviewPanel:some View{
  VStack(alignment:.leading,spacing:14){
  Text("即将使用 AI 复核以下的 \(reviewIDs.count) 张发票，确定吗？").font(.title2.bold())
- Text("勾选票据的文字信息将发送至所选 AI 服务。").foregroundStyle(.secondary)
- List(reviewRows){r in Toggle(isOn:Binding(get:{reviewIDs.contains(r.id)},set:{if $0{reviewIDs.insert(r.id)}else{reviewIDs.remove(r.id)}})){Text("\(r.date)    \(r.vendor.isEmpty ? r.fileName:r.vendor)    ¥ \(money([r]))")}}
- HStack{Button("取消"){review=false};Spacer();Button("开始复核"){let batch=reviewRows.filter{reviewIDs.contains($0.id)};review=false;Task{await runAI(batch)}}.disabled(reviewIDs.isEmpty).buttonStyle(.borderedProminent)}
+ Text("复核需要将勾选票据的识别文字发送至所选 AI 服务。\(SecretaryPreferences().includeRules ? "同时附带报销规则。" : "不附带报销规则。")").foregroundStyle(.secondary)
+ List(reviewCandidates){r in Toggle(isOn:Binding(get:{reviewIDs.contains(r.id)},set:{if $0{reviewIDs.insert(r.id)}else{reviewIDs.remove(r.id)}})){Text("\(r.date)    \(r.vendor.isEmpty ? r.fileName:r.vendor)    ¥ \(money([r]))")}}
+ HStack{Button("取消"){review=false};Spacer();Button("开始复核"){let batch=reviewCandidates.filter{reviewIDs.contains($0.id)};review=false;Task{await runAI(batch)}}.disabled(reviewIDs.isEmpty).buttonStyle(.borderedProminent)}
  }.padding(22).frame(width:620,height:470)
  }
  func runAI(_ batch:[Invoice]) async{
@@ -152,25 +115,26 @@ struct Desktop:View {
  var done=0
  for row in batch{
  do{var v=try await aiReview(row,rules:s.book.rules)
- guard let i=s.book.rows.firstIndex(where:{$0.id==row.id}),!duplicate(v,s.book.rows) else{continue}
+ guard let i=s.book.rows.firstIndex(where:{$0.id==row.id}),ChatInvoiceSnapshot(row).matches(s.book.rows[i]) else{continue}
  v.amount=row.amount ?? v.amount;v.invoiceNo=row.invoiceNo.isEmpty ? v.invoiceNo:row.invoiceNo
+ guard !duplicate(v,s.book.rows) else{continue}
  v.folderId=s.categoryFolder(v.category,current:v.folderId)
- v.status="AI 已整理，待复核";s.book.rows[i]=v;s.save();done+=1
+ v.status="AI 已整理，待复核";s.book.rows[i]=v;s.book.checked.remove(v.id);s.save();done+=1
  }catch{s.note="已整理 \(done) 笔。"+error.localizedDescription;return}
  }
  s.note="已整理 \(done) 笔，跳过 \(batch.count-done) 笔。"
+ if done > 0 { SecretaryNotifications.finished("AI 复核完成") }
  }
- func openFiles(){
+ func openFiles(){ importFiles(into: active) }
+ func importFiles(into dest:String){
  let p=NSOpenPanel();p.allowsMultipleSelection=true;p.allowedContentTypes=["pdf","png","jpg","jpeg","doc","docx"].compactMap{UTType(filenameExtension:$0)}
- if p.runModal() == .OK{let dest=active;Task{await s.ingest(p.urls,folder:dest)}}
+ if p.runModal() == .OK{ Task{await s.ingest(p.urls,folder:dest)} }
  }
- func move(_ id:String){for i in s.book.rows.indices where selection.contains(s.book.rows[i].id){s.book.rows[i].folderId=id};selection=[];s.save()}
- func output(_ proof:Bool){do{let url=try exportPDF(target,proof:proof);NSWorkspace.shared.open(url)}catch{s.note=error.localizedDescription}}
- func csv(){
+ func csv(_ rows:[Invoice]){
  let p=NSSavePanel();p.nameFieldStringValue="报销明细.csv";guard p.runModal() == .OK,let u=p.url else{return}
  func quote(_ str:String)->String{let prefix="=+-@".contains(str.first ?? " ") ? "'":"";return "\""+prefix+str.replacingOccurrences(of:"\"",with:"\"\"")+"\""}
  var lines=["日期,销售方,票号,类别,金额,摘要,原件"]
- for r in target{lines.append([r.date,r.vendor,r.invoiceNo,r.category,r.amount==nil ? "":money([r]),r.summary,r.fileName].map(quote).joined(separator:","))}
+ for r in rows{lines.append([r.date,r.vendor,r.invoiceNo,r.category,r.amount==nil ? "":money([r]),r.summary,r.fileName].map(quote).joined(separator:","))}
  do{try ("\u{feff}"+lines.joined(separator:"\r\n")).write(to:u,atomically:true,encoding:.utf8)}catch{s.note=error.localizedDescription}
  }
  var rulesView:some View{
@@ -189,10 +153,13 @@ struct Desktop:View {
  var matchView:some View{
  VStack(alignment:.leading,spacing:14){
  Text("逐笔核对").font(.largeTitle.bold())
- Text("当前文件夹 · 已核对 \(all.filter{s.book.checked.contains($0.id)}.count) / \(all.count) 笔").foregroundStyle(.secondary)
+ HStack{
+ Text("\(checkIDs == nil ? "当前文件夹" : "小秘书选票") · 已核对 \(checkRows.filter{s.book.checked.contains($0.id)}.count) / \(checkRows.count) 笔").foregroundStyle(.secondary)
+ if checkIDs != nil { Button("切换到当前文件夹") { openCheck(nil) } }
+ }
  HStack{TextField("金额，如 49.63",text:$query);TextField("日期，如 12-19（可选）",text:$date);Button("清空条件"){query="";date=""}}.textFieldStyle(.roundedBorder)
  Text("可用 macOS 听写输入金额。请按票号确认同金额的发票。").foregroundStyle(.secondary)
- let matches=all.filter{r in (query.isEmpty || (Double(query) != nil && r.amount.map{String(format:"%.2f",$0)}==Double(query).map{String(format:"%.2f",$0)})) && (date.isEmpty || r.date.contains(date))}
+ let matches=checkRows.filter{r in (query.isEmpty || (Double(query) != nil && r.amount.map{String(format:"%.2f",$0)}==Double(query).map{String(format:"%.2f",$0)})) && (date.isEmpty || r.date.contains(date))}
  List(matches){r in
  HStack{VStack(alignment:.leading){Text("\(r.date)  ·  ¥ \(money([r]))  ·  \(r.vendor)").font(.headline);Text(r.invoiceNo.isEmpty ? r.fileName:r.invoiceNo).foregroundStyle(.secondary)}
  Spacer();Button(s.book.checked.contains(r.id) ? "已核对 · 撤销":"确认"){if !s.book.checked.insert(r.id).inserted{s.book.checked.remove(r.id)};s.save()}}

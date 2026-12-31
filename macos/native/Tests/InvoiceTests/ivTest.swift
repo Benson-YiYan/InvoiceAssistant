@@ -44,28 +44,21 @@ final class InvoiceTests: XCTestCase {
     XCTAssertTrue(doc.string?.contains("壹佰元叁角壹分")==true)
  }
  func testFinalReimbursementTotals() throws {
-    let inputs: [(String, Int, [Int])] = [
-        ("办公费", 404685, [13800,203000,4963,3989,5000,4874,14300,41425,6571,4963,45800,46900,9100]),
-        ("业务推广费", 678900, [12577,7900,14700,44436,6175,2580,2983,10000,12000,14970,144696,40460,127837,161226,35900,40460]),
-        ("业务招待费", 717600, [717600]),
-        ("差旅费", 2942600, [300000,299500,500000,156000,546200,369000,350000,148000,12700,210500,50700]),
-        ("交通费用", 307474, [88157,5540,10617,10160,193000])
-    ]
-    var rows = [Invoice]()
-    for (category, expectedCents, values) in inputs {
-        XCTAssertEqual(values.reduce(0, +), expectedCents)
-        for cents in values {
-            rows.append(Invoice(id: UUID().uuidString, fileName: "test", amount: Double(cents) / 100, category: category))
-        }
+    let groups = ["办公费", "业务推广费", "业务招待费", "差旅费", "交通费用"]
+    var rows = groups.flatMap { category in
+        (0..<10).map { _ in Invoice(id: UUID().uuidString, fileName: "test", amount: 1001.01, category: category) }
     }
-    XCTAssertEqual(rows.count, 46)
-    XCTAssertEqual(money(rows), "50512.59")
+    rows.append(Invoice(id: UUID().uuidString, fileName: "test", amount: 0.05, category: "交通费用"))
+    XCTAssertEqual(rows.count, 51)
+    XCTAssertEqual(money(rows), "50050.55")
     let url = try exportPDF(rows, proof: true)
     defer { try? FileManager.default.removeItem(at: url) }
     let text = try XCTUnwrap(PDFDocument(url: url)?.string)
-    XCTAssertTrue(text.contains("伍万零伍佰壹拾贰元伍角玖分"))
-    XCTAssertTrue(text.contains("50512.59"))
-    for item in inputs { XCTAssertTrue(text.contains(item.0)) }
+    XCTAssertTrue(text.contains("伍万零伍拾元伍角伍分"))
+    XCTAssertTrue(text.contains("50050.55"))
+    XCTAssertTrue(text.contains("10010.10"))
+    XCTAssertTrue(text.contains("10010.15"))
+    for category in groups { XCTAssertTrue(text.contains(category)) }
  }
  func testClassificationRules() {
     XCTAssertEqual(classifyInvoice("*餐饮服务*餐费\n名称：示例购买方\n名称：广州示例酒家有限公司"), "业务推广费")

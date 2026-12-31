@@ -11,18 +11,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build and package
+        id: package
         working-directory: macos
         run: |
           set -eo pipefail
           swift test --package-path native
           bash native/build-pkg.sh
           codesign --verify --deep --strict 发票小秘书.app
-          mv 发票小秘书-2.1.0-arm64.pkg InvoiceAssistant-2.1.0-arm64.pkg
-          pkgutil --payload-files InvoiceAssistant-2.1.0-arm64.pkg | grep 'MacOS/InvoiceAssistant'
-          shasum -a 256 *.pkg > SHA256.txt
+          lipo -verify_arch arm64 发票小秘书.app/Contents/MacOS/InvoiceAssistant
+          version="$(plutil -extract CFBundleShortVersionString raw native/Info.plist)"
+          name="InvoiceAssistant-$version-arm64"
+          mv "发票小秘书-$version-arm64.pkg" "$name.pkg"
+          pkgutil --payload-files "$name.pkg" | grep 'MacOS/InvoiceAssistant'
+          shasum -a 256 "$name.pkg" > SHA256.txt
+          echo "name=$name" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: InvoiceAssistant-2.1.0-arm64
+          name: ${{ steps.package.outputs.name }}
+          if-no-files-found: error
           path: |
-            macos/*.pkg
+            macos/${{ steps.package.outputs.name }}.pkg
             macos/SHA256.txt
